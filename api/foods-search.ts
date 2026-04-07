@@ -1,59 +1,10 @@
-// Vercel Serverless Function: /api/foods-search (DEBUG VERSION)
-
-let cachedToken: { token: string; expiresAt: number } | null = null;
-
-async function getToken(): Promise<string> {
-  if (cachedToken && cachedToken.expiresAt > Date.now())
-    return cachedToken.token;
-
-  const id = process.env.FATSECRET_CLIENT_ID;
-  const secret = process.env.FATSECRET_CLIENT_SECRET;
-  if (!id || !secret) throw new Error("FatSecret credentials missing");
-
-  const basic = Buffer.from(`${id}:${secret}`).toString("base64");
-
-  const res = await fetch("https://oauth.fatsecret.com/connect/token", {
-    method: "POST",
-    headers: {
-      Authorization: `Basic ${basic}`,
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-    body: "grant_type=client_credentials&scope=basic",
-  });
-
-  if (!res.ok) {
-    const errBody = await res.text();
-    throw new Error(`OAuth failed: ${res.status} - ${errBody}`);
-  }
-
-  const data = await res.json();
-  cachedToken = {
-    token: data.access_token,
-    expiresAt: Date.now() + data.expires_in * 1000 - 60000,
-  };
-  return cachedToken.token;
-}
-
-function parseDescription(desc: string) {
-  const get = (k: string) => {
-    const m = desc.match(new RegExp(`${k}:\\s*([0-9.]+)`));
-    return m ? parseFloat(m[1]) : 0;
-  };
-  return {
-    calories: get("Calories"),
-    carbs: get("Carbs"),
-    protein: get("Protein"),
-    fat: get("Fat"),
-    saturated: 0,
-    poly: 0,
-    mono: 0,
-    trans: 0,
-    cholesterol: 0,
-    sodium: 0,
-    fiber: 0,
-    sugar: 0,
-  };
-}
+// Vercel Serverless Function: /api/foods-search
+// 식품의약품안전처 식품영양성분DB (I2790) 연동
+//
+// Vercel 환경변수에 등록:
+//   FOODSAFETY_API_KEY = (식약처에서 발급받은 인증키)
+//
+// 식약처 API 문서: https://www.foodsafetykorea.go.kr/api/openApiInfo.do
 
 export default async function handler(req: any, res: any) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -64,48 +15,68 @@ export default async function handler(req: any, res: any) {
     const q = (req.query.q as string) ?? "";
     if (!q.trim()) return res.status(200).json([]);
 
-    const token = await getToken();
-    console.log("TOKEN OK, length:", token.length);
+    const apiKey = process.env.FOODSAFETY_API_KEY;
+    if (!apiKey) throw new Error("FOODSAFETY_API_KEY missing");
 
-    const apiUrl = new URL("https://platform.fatsecret.com/rest/server.api");
-    apiUrl.searchParams.set("method", "foods.search");
-    apiUrl.searchParams.set("search_expression", q);
-    apiUrl.searchParams.set("format", "json");
-    apiUrl.searchParams.set("max_results", "20");
+    // I2790: 식품영양성분DB 검색
+    // 형식: /api/{KEY}/I2790/json/{startIdx}/{endIdx}/DESC_KOR={식품명}
+    const url = `http://openapi.foodsafetykorea.go.kr/api/${apiKey}/I2790/json/1/20/DESC_KOR=${encodeURIComponent(q)}`;
 
-    console.log("Calling FatSecret:", apiUrl.toString());
-
-    const apiRes = await fetch(apiUrl.toString(), {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-
-    const rawText = await apiRes.text();
-    console.log("FatSecret raw response:", rawText.substring(0, 1000));
-
+    const apiRes = await fetch(url);
     if (!apiRes.ok) {
-      throw new Error(`API failed: ${apiRes.status} - ${rawText}`);
+      const errBody = await apiRes.text();
+      throw new Error(`API failed: ${apiRes.status} - ${errBody}`);
     }
 
-    const data = JSON.parse(rawText);
+    const data = await apiRes.json();
 
-    // FatSecret은 결과가 1건일 때 배열이 아니라 객체를 반환함
-    const rawFoods = data.foods?.food;
-    const foodArray = Array.isArray(rawFoods)
-      ? rawFoods
-      : rawFoods
-        ? [rawFoods]
-        : [];
+    // 에러 응답 (검색 결과 없음 등)
+    if (data.RESULT?.CODE && data.RESULT.CODE !== "INFO-000") {
+      console.log("API result code:", data.RESULT.CODE, data.RESULT.MSG);
+      return res.status(200).json([]);
+    }
 
-    console.log("Parsed foods count:", foodArray.length);
+    const result = data.I2790;
+    if (!result) return res.status(200).json([]);
 
-    const foods = foodArray.map((f: any) => ({
-      id: f.food_id,
-      name: f.food_name,
-      brand: f.brand_name ?? "",
-      servingDescription:
-        f.food_description?.split("-")[0]?.trim() ?? "1 serving",
-      nutrients: parseDescription(f.food_description ?? ""),
-    }));
+    // RESULT 안에 INFO-200 (no data) 일 수도 있음
+    if (result.RESULT?.CODE && result.RESULT.CODE !== "INFO-000") {
+      return res.status(200).json([]);
+    }
+
+    const rows = result.row ?? [];
+
+    const num = (v: any) => {
+      const n = parseFloat(v);
+      return isNaN(n) ? 0 : n;
+    };
+
+    const foods = rows.map((r: any, i: number) => {
+      const servingWt = num(r.SERVING_WT) || num(r.SERVING_SIZE) || 100;
+      const unit = r.SERVING_UNIT || "g";
+
+      return {
+        id: `${r.NUM ?? i}-${r.DESC_KOR ?? ""}`,
+        name: r.DESC_KOR ?? "알 수 없음",
+        brand: r.MAKER_NAME || r.GROUP_NAME || "",
+        servingDescription: `${servingWt}${unit}`,
+        nutrients: {
+          calories: num(r.NUTR_CONT1),
+          carbs: num(r.NUTR_CONT2),
+          protein: num(r.NUTR_CONT3),
+          fat: num(r.NUTR_CONT4),
+          sugar: num(r.NUTR_CONT5),
+          sodium: num(r.NUTR_CONT6),
+          cholesterol: num(r.NUTR_CONT7),
+          saturated: num(r.NUTR_CONT8),
+          trans: num(r.NUTR_CONT9),
+          // 식약처 DB에는 다불포화/단불포화/식이섬유 데이터가 없음
+          poly: 0,
+          mono: 0,
+          fiber: 0,
+        },
+      };
+    });
 
     res.status(200).json(foods);
   } catch (err: any) {
