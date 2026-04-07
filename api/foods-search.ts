@@ -17,22 +17,18 @@ async function getToken(): Promise<string> {
 
   const basic = Buffer.from(`${id}:${secret}`).toString('base64');
 
-  const res = await fetch('https://oauth.fatsecret.com/connect/token', {
-    method: 'POST',
-    headers: {
-      Authorization: `Basic ${basic}`,
-      'Content-Type': 'application/x-www-form-urlencoded',
-    },
-    body: 'grant_type=client_credentials&scope=basic',
-  });
+const res = await fetch('https://oauth.fatsecret.com/connect/token', {
+  method: 'POST',
+  headers: {
+    Authorization: `Basic ${basic}`,
+    'Content-Type': 'application/x-www-form-urlencoded',
+  },
+  body: 'grant_type=client_credentials',  // ← scope 제거!
+});
 
-  if (!res.ok) throw new Error(`OAuth failed: ${res.status}`);
-  const data = await res.json();
-  cachedToken = {
-    token: data.access_token,
-    expiresAt: Date.now() + data.expires_in * 1000 - 60000,
-  };
-  return cachedToken.token;
+if (!res.ok) {
+  const errBody = await res.text();
+  throw new Error(`OAuth failed: ${res.status} - ${errBody}`);  // ← 더 자세한 에러
 }
 
 function parseDescription(desc: string) {
