@@ -7,6 +7,7 @@ import Home from './pages/Home';
 import AddFood from './pages/AddFood';
 import Dashboard from './pages/Dashboard';
 import Articles from './pages/Articles';
+import ArticleDetail from './pages/ArticleDetail';
 import Login from './pages/Login';
 import Scanner from './pages/Scanner';
 import Settings from './pages/Settings';
@@ -50,6 +51,7 @@ export default function App() {
             <Route path="/scan/:slot" element={<Scanner />} />
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/articles" element={<Articles />} />
+            <Route path="/articles/:id" element={<ArticleDetail />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

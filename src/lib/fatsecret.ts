@@ -51,10 +51,15 @@ const MOCK: FoodSearchResult[] = [
 ];
 
 export async function searchFoods(query: string): Promise<FoodSearchResult[]> {
-  const endpoint = import.meta.env.VITE_FATSECRET_PROXY_URL as string | undefined;
+  // 우선순위: 환경변수 → 같은 도메인의 /api/foods-search → mock
+  const endpoint =
+    (import.meta.env.VITE_FATSECRET_PROXY_URL as string | undefined) ||
+    (typeof window !== 'undefined' && window.location.hostname !== 'localhost'
+      ? '/api/foods-search'
+      : undefined);
 
   if (!endpoint) {
-    // Mock 모드: 쿼리에 맞는 음식 필터링
+    // Mock 모드 (로컬 개발 + 환경변수 없음)
     await new Promise((r) => setTimeout(r, 250));
     if (!query.trim()) return MOCK;
     return MOCK.filter((f) => f.name.includes(query));

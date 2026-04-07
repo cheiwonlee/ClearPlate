@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import Header from '../components/Header';
 import { ARTICLES, ArticleCategory } from '../data/articles';
 
@@ -47,7 +48,11 @@ export default function Articles() {
       {/* Article cards */}
       <div className="px-6 mt-5 space-y-4">
         {filtered.map((a) => (
-          <article key={a.id} className="bg-white rounded-3xl overflow-hidden border border-black/[0.04] active:scale-[0.99] transition">
+          <Link
+            to={`/articles/${a.id}`}
+            key={a.id}
+            className="block bg-white rounded-3xl overflow-hidden border border-black/[0.04] active:scale-[0.99] transition"
+          >
             <div className={`${CATEGORY_BG[a.category]} h-28 grid place-items-center`}>
               <div className="text-4xl tracking-widest">{a.emojis.join(' ')}</div>
             </div>
@@ -55,11 +60,12 @@ export default function Articles() {
               <span className={`pill ${CATEGORY_PILL[a.category]}`}>{a.category}</span>
               <h3 className="display text-xl mt-2 leading-snug">{a.title}</h3>
               <p className="text-[12px] text-ink/50 mt-1.5 leading-relaxed">{a.excerpt}</p>
-              <div className="flex justify-end mt-3">
+              <div className="flex justify-between items-center mt-3">
+                <span className="text-[10px] text-ink/30">{a.readTime} 읽기</span>
                 <span className="text-[11px] text-sage-600 font-semibold">읽어보기 →</span>
               </div>
             </div>
-          </article>
+          </Link>
         ))}
       </div>
     </div>
