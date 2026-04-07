@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { searchFoods, FoodSearchResult } from '../lib/fatsecret';
 import { useAppStore } from '../store/useAppStore';
+import { useSyncedActions } from '../hooks/useSyncedActions';
 import { MealSlot, MEAL_SLOTS } from '../types';
 
 const CATEGORIES = [
@@ -20,7 +21,7 @@ const CATEGORIES = [
 export default function AddFood() {
   const { slot } = useParams<{ slot: MealSlot }>();
   const navigate = useNavigate();
-  const addEntry = useAppStore((s) => s.addEntry);
+  const { addEntry } = useSyncedActions();
   const entries = useAppStore((s) => s.entries);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<FoodSearchResult | null>(null);
@@ -80,8 +81,8 @@ export default function AddFood() {
 
       {/* Camera buttons */}
       <div className="px-6 mt-3 grid grid-cols-2 gap-3">
-        <CameraBtn emoji="📷" label="사진으로 촬영" tone="sage" />
-        <CameraBtn emoji="🖼️" label="갤러리에서" tone="butter" />
+        <CameraBtn emoji="📷" label="사진으로 촬영" tone="sage" onClick={() => navigate(`/scan/${slot}`)} />
+        <CameraBtn emoji="🖼️" label="갤러리에서" tone="butter" onClick={() => navigate(`/scan/${slot}`)} />
       </div>
 
       {/* Recent */}
@@ -176,10 +177,10 @@ export default function AddFood() {
   );
 }
 
-function CameraBtn({ emoji, label, tone }: { emoji: string; label: string; tone: 'sage' | 'butter' }) {
+function CameraBtn({ emoji, label, tone, onClick }: { emoji: string; label: string; tone: 'sage' | 'butter'; onClick?: () => void }) {
   const bg = tone === 'sage' ? 'bg-sage-50' : 'bg-butter/15';
   return (
-    <button className={`${bg} rounded-2xl py-5 flex flex-col items-center gap-1 border border-black/[0.04]`}>
+    <button onClick={onClick} className={`${bg} rounded-2xl py-5 flex flex-col items-center gap-1 border border-black/[0.04] active:scale-95 transition`}>
       <span className="text-2xl">{emoji}</span>
       <span className="text-[12px] font-medium text-ink/70">{label}</span>
     </button>

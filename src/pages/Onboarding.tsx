@@ -1,7 +1,7 @@
-import { useAppStore } from '../store/useAppStore';
+import { useSyncedActions } from '../hooks/useSyncedActions';
 
 export default function Onboarding() {
-  const setGender = useAppStore((s) => s.setGender);
+  const { setGender } = useSyncedActions();
 
   return (
     <div className="min-h-screen flex flex-col px-7 py-16 bg-cream">

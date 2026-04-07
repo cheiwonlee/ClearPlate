@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
-import { format, subDays } from 'date-fns';
+import { format, subDays, eachDayOfInterval } from 'date-fns';
+import { ko } from 'date-fns/locale';
+import { ResponsiveContainer, BarChart, Bar, XAxis, Tooltip, Cell, ReferenceLine } from 'recharts';
 import Header from '../components/Header';
-import { useAppStore, sumNutrients } from '../store/useAppStore';
+import { useAppStore, sumNutrients, dailyCalorieTarget } from '../store/useAppStore';
 
 const SODIUM_QUESTIONS = [
   '라면이나 국수, 우동을 자주 먹는다',
@@ -17,11 +19,31 @@ const SODIUM_QUESTIONS = [
 ];
 
 export default function Dashboard() {
-  const { entries } = useAppStore();
+  const { entries, gender } = useAppStore();
   const today = new Date();
   const yesterdayKey = format(subDays(today, 1), 'yyyy-MM-dd');
   const yesterdayEntries = useMemo(() => entries.filter((e) => e.date === yesterdayKey), [entries, yesterdayKey]);
   const yTotals = useMemo(() => sumNutrients(yesterdayEntries), [yesterdayEntries]);
+  const calTarget = dailyCalorieTarget(gender);
+
+  // 최근 7일 데이터
+  const weekData = useMemo(() => {
+    const days = eachDayOfInterval({ start: subDays(today, 6), end: today });
+    return days.map((d) => {
+      const key = format(d, 'yyyy-MM-dd');
+      const dayEntries = entries.filter((e) => e.date === key);
+      const totals = sumNutrients(dayEntries);
+      return {
+        day: format(d, 'EEEEE', { locale: ko }),
+        date: format(d, 'M/d'),
+        calories: Math.round(totals.calories),
+        fat: Math.round(totals.fat * 10) / 10,
+        saturated: Math.round(totals.saturated * 10) / 10,
+      };
+    });
+  }, [entries, today.toDateString()]);
+
+  const weekAvgCal = Math.round(weekData.reduce((s, d) => s + d.calories, 0) / 7);
 
   const [checks, setChecks] = useState<boolean[]>(Array(10).fill(false));
   const score = checks.filter(Boolean).length;
@@ -63,6 +85,67 @@ export default function Dashboard() {
             <p className="text-[13px] text-ink/50">어제 기록된 식단이 없어요</p>
           </div>
         )}
+      </div>
+
+      {/* Weekly trend chart */}
+      <div className="px-6 mt-4">
+        <div className="card">
+          <div className="flex items-baseline justify-between mb-1">
+            <div>
+              <div className="text-[11px] tracking-wider text-ink/40 font-semibold">7-DAY TREND</div>
+              <h3 className="display text-lg mt-0.5">주간 칼로리 흐름</h3>
+            </div>
+            <div className="text-right">
+              <div className="display text-2xl tabular-nums">{weekAvgCal.toLocaleString()}</div>
+              <div className="text-[10px] text-ink/40 -mt-1">avg kcal</div>
+            </div>
+          </div>
+          <div className="h-36 mt-3 -mx-2">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={weekData} margin={{ top: 8, right: 4, left: 4, bottom: 0 }}>
+                <XAxis
+                  dataKey="day"
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fontSize: 10, fill: '#1A1F1C66' }}
+                />
+                <ReferenceLine y={calTarget} stroke="#E66E5A" strokeDasharray="3 3" strokeWidth={1} />
+                <Tooltip
+                  cursor={{ fill: 'rgba(0,0,0,0.04)' }}
+                  contentStyle={{
+                    background: '#1A1F1C',
+                    border: 'none',
+                    borderRadius: 12,
+                    fontSize: 11,
+                    padding: '6px 10px',
+                  }}
+                  labelStyle={{ color: '#FBF9F4', fontWeight: 600 }}
+                  itemStyle={{ color: '#FBF9F4' }}
+                  formatter={(v: number) => [`${v.toLocaleString()} kcal`, '섭취']}
+                />
+                <Bar dataKey="calories" radius={[6, 6, 0, 0]}>
+                  {weekData.map((d, i) => (
+                    <Cell
+                      key={i}
+                      fill={d.calories > calTarget ? '#E66E5A' : d.calories > 0 ? '#9CB893' : '#1A1F1C10'}
+                    />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="flex items-center gap-3 text-[10px] text-ink/50 mt-2">
+            <div className="flex items-center gap-1">
+              <div className="w-2 h-2 rounded-sm bg-sage-300" /> 정상
+            </div>
+            <div className="flex items-center gap-1">
+              <div className="w-2 h-2 rounded-sm bg-coral" /> 초과
+            </div>
+            <div className="flex items-center gap-1">
+              <div className="w-3 h-px bg-coral border-t border-dashed" /> 권장 {calTarget.toLocaleString()}kcal
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Tips */}

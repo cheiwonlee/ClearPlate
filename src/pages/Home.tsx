@@ -4,12 +4,14 @@ import { addDays, format, isSameDay, startOfWeek } from 'date-fns';
 import { ko } from 'date-fns/locale';
 import Header from '../components/Header';
 import { useAppStore, sumNutrients, dailyCalorieTarget } from '../store/useAppStore';
+import { useSyncedActions } from '../hooks/useSyncedActions';
 import { MEAL_SLOTS, MealSlot } from '../types';
 
 export default function Home() {
   const [selectedDate, setSelectedDate] = useState(new Date());
   const navigate = useNavigate();
-  const { entries, gender, removeEntry } = useAppStore();
+  const { entries, gender } = useAppStore();
+  const { removeEntry } = useSyncedActions();
 
   const dateKey = format(selectedDate, 'yyyy-MM-dd');
   const dayEntries = useMemo(() => entries.filter((e) => e.date === dateKey), [entries, dateKey]);

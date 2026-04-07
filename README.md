@@ -6,11 +6,15 @@
 
 ## ✨ 주요 기능
 
-- **온보딩**: 성별 기반 일일 권장 칼로리 계산 (여 2,000kcal / 남 2,600kcal)
-- **홈**: 주간 캘린더 + 4대 영양소 + 상세 지질(포화/트랜스/콜레스테롤) 추적
-- **3단계 경고 시스템**: 칼로리 초과 → 지질 초과 → 콜레스테롤 심각 경고
-- **식단 기록**: 7개 시간대 슬롯(아침~야식) + FatSecret API 음식 검색
-- **어제의 리포트**: 지질 분석 + 개선 팁 + 염분 섭취 습관 자가진단(10문항)
+- **Supabase 이메일 인증** + 클라우드 양방향 동기화 (로컬 즉시 반영, 백그라운드로 DB push)
+- **온보딩**: 성별 기반 일일 권장 칼로리 (여 2,000 / 남 2,600)
+- **홈**: 주간 캘린더 + 4대 영양소 + 상세 지질 8종 추적
+- **3단계 경고 시스템**: 칼로리 → 지방 → 콜레스테롤 심각 경고
+- **식단 기록**: 7개 시간대 슬롯 + FatSecret API 음식 검색
+- **카메라 스캐너**: 영양성분표 촬영 / 갤러리 업로드 (OCR stub 포함)
+- **리포트**: Recharts 주간 트렌드 차트 + 어제 분석 + 염분 자가진단 10문항
+- **설정**: 프로필 · 성별 재설정 · 로그아웃
+- **PWA**: 홈 화면 설치 가능 (manifest + apple-touch-icon)
 - **콘텐츠**: 지질/당류/나트륨 카테고리별 영양 아티클
 
 ## 🚀 빠른 시작
@@ -56,40 +60,47 @@ supabase/
 └── functions/foods-search/       # FatSecret 프록시 Edge Function
 ```
 
-## 🔐 FatSecret API 연동 (중요!)
+## 🔐 FatSecret API 키 — 절대 프론트엔드에 넣지 말 것!
 
-**브라우저에서 FatSecret API를 직접 호출하면 절대 안 돼요.** OAuth client secret이 노출되거든요.
+FatSecret이 발급해주는 **Client ID와 Client Secret은 서버에만 저장**해야 해요. `.env`에 `VITE_` 접두사로 넣으면 빌드 번들에 그대로 박혀서 누구나 브라우저에서 볼 수 있어요.
 
-대신 서버 함수(Edge Function)를 만들어서 거기서 API를 호출하고, 프론트엔드는 그 함수만 호출해야 해요. 두 가지 방법 중 선택:
+### ❌ 잘못된 방법
+```env
+# 절대 이렇게 하지 마세요!
+VITE_FATSECRET_CLIENT_ID=xxx
+VITE_FATSECRET_CLIENT_SECRET=xxx
+```
 
-### 방법 A: Supabase Edge Function (추천)
+### ✅ 올바른 방법 — Supabase Edge Function의 Secrets
 
 ```bash
 # 1. Supabase CLI 설치
 npm install -g supabase
-
-# 2. 프로젝트 연결
 supabase login
 supabase link --project-ref YOUR-PROJECT-REF
 
-# 3. FatSecret 키 등록
-supabase secrets set FATSECRET_CLIENT_ID=xxx
-supabase secrets set FATSECRET_CLIENT_SECRET=xxx
+# 2. 키를 Supabase 서버에 secrets로 등록 (이게 핵심!)
+supabase secrets set FATSECRET_CLIENT_ID=발급받은_Client_ID
+supabase secrets set FATSECRET_CLIENT_SECRET=발급받은_Client_Secret
 
-# 4. 함수 배포
+# 3. 함수 배포
 supabase functions deploy foods-search
 ```
 
-배포가 끝나면 `.env`에 다음을 추가:
+키는 `supabase/functions/foods-search/index.ts`에서 `Deno.env.get()`으로 읽혀요:
+```ts
+const id = Deno.env.get('FATSECRET_CLIENT_ID')!;
+const secret = Deno.env.get('FATSECRET_CLIENT_SECRET')!;
 ```
+
+프론트엔드 `.env`에는 **함수 URL만** 넣으면 돼요 (이건 공개돼도 안전):
+```env
 VITE_FATSECRET_PROXY_URL=https://YOUR-PROJECT.supabase.co/functions/v1/foods-search
 ```
 
-### 방법 B: Vercel Serverless Function
+> 💡 FatSecret 대시보드 → "IP Restrictions"에서 테스트 중에는 `0.0.0.0/0`으로 풀어두세요. 안 그러면 "Invalid IP" 에러가 나요.
 
-`api/foods-search.ts` 파일을 만들어서 `supabase/functions/foods-search/index.ts` 의 로직을 옮기세요. Vercel이 자동으로 `/api/foods-search` 엔드포인트로 배포해줘요.
 
-> **mock 모드**: `VITE_FATSECRET_PROXY_URL` 환경변수가 비어 있으면 자동으로 더미 데이터(삼겹살, 김치찌개, 흰쌀밥, 계란 프라이, 아보카도 샐러드, 연어 스테이크)로 동작합니다. 개발 초기에 편해요.
 
 ## 🗄 Supabase 셋업
 

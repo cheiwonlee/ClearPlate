@@ -8,6 +8,7 @@ interface AppState {
   entries: FoodEntry[];
   addEntry: (e: FoodEntry) => void;
   removeEntry: (id: string) => void;
+  hydrate: (entries: FoodEntry[], gender: Gender | null) => void;
   reset: () => void;
 }
 
@@ -19,6 +20,7 @@ export const useAppStore = create<AppState>()(
       entries: [],
       addEntry: (e) => set((s) => ({ entries: [...s.entries, e] })),
       removeEntry: (id) => set((s) => ({ entries: s.entries.filter((x) => x.id !== id) })),
+      hydrate: (entries, gender) => set({ entries, gender }),
       reset: () => set({ gender: null, entries: [] }),
     }),
     { name: 'clearplate-store' }

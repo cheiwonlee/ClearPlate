@@ -1,5 +1,6 @@
 import { format } from 'date-fns';
 import { ko } from 'date-fns/locale';
+import { Link } from 'react-router-dom';
 
 interface Props {
   date: Date;
@@ -18,8 +19,8 @@ export default function Header({ date, subtitle = 'TODAY' }: Props) {
         <p className="text-xs text-ink/50 mt-1">{format(date, 'yyyy년 EEEE', { locale: ko })}</p>
       </div>
       <div className="flex gap-2">
-        <IconBtn><UserIcon /></IconBtn>
-        <IconBtn><GearIcon /></IconBtn>
+        <Link to="/settings"><IconBtn><UserIcon /></IconBtn></Link>
+        <Link to="/settings"><IconBtn><GearIcon /></IconBtn></Link>
       </div>
     </header>
   );
