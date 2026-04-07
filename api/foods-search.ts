@@ -69,7 +69,7 @@ export default async function handler(req: any, res: any) {
     apiUrl.searchParams.set("method", "foods.search");
     apiUrl.searchParams.set("search_expression", q);
     apiUrl.searchParams.set("format", "json");
-    apiUrl.searchParams.set("region", "KR");
+    // apiUrl.searchParams.set("region", "KR");
     apiUrl.searchParams.set("language", "ko");
     apiUrl.searchParams.set("max_results", "20");
 
