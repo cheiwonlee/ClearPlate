@@ -1,4 +1,4 @@
-// Vercel Serverless Function: /api/foods-search
+// Vercel Serverless Function: /api/foods-search (DEBUG VERSION)
 
 let cachedToken: { token: string; expiresAt: number } | null = null;
 
@@ -18,7 +18,7 @@ async function getToken(): Promise<string> {
       Authorization: `Basic ${basic}`,
       "Content-Type": "application/x-www-form-urlencoded",
     },
-    body: "grant_type=client_credentials",
+    body: "grant_type=client_credentials&scope=basic",
   });
 
   if (!res.ok) {
@@ -65,32 +65,38 @@ export default async function handler(req: any, res: any) {
     if (!q.trim()) return res.status(200).json([]);
 
     const token = await getToken();
+    console.log("TOKEN OK, length:", token.length);
+
     const apiUrl = new URL("https://platform.fatsecret.com/rest/server.api");
     apiUrl.searchParams.set("method", "foods.search");
     apiUrl.searchParams.set("search_expression", q);
     apiUrl.searchParams.set("format", "json");
-    // apiUrl.searchParams.set("region", "KR");
-    apiUrl.searchParams.set("language", "ko");
     apiUrl.searchParams.set("max_results", "20");
+
+    console.log("Calling FatSecret:", apiUrl.toString());
 
     const apiRes = await fetch(apiUrl.toString(), {
       headers: { Authorization: `Bearer ${token}` },
     });
 
+    const rawText = await apiRes.text();
+    console.log("FatSecret raw response:", rawText.substring(0, 1000));
+
     if (!apiRes.ok) {
-      const errBody = await apiRes.text();
-      throw new Error(`API failed: ${apiRes.status} - ${errBody}`);
+      throw new Error(`API failed: ${apiRes.status} - ${rawText}`);
     }
 
-    const data = await apiRes.json();
+    const data = JSON.parse(rawText);
 
-    // FatSecret은 결과가 1건일 때 배열이 아니라 객체를 반환함 (유명한 함정)
+    // FatSecret은 결과가 1건일 때 배열이 아니라 객체를 반환함
     const rawFoods = data.foods?.food;
     const foodArray = Array.isArray(rawFoods)
       ? rawFoods
       : rawFoods
         ? [rawFoods]
         : [];
+
+    console.log("Parsed foods count:", foodArray.length);
 
     const foods = foodArray.map((f: any) => ({
       id: f.food_id,
