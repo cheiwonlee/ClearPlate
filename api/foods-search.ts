@@ -1,6 +1,6 @@
 // Vercel Serverless Function: /api/foods-search
 // 식품의약품안전처 식품영양성분DB (I2790) 연동
-//
+///
 // Vercel 환경변수에 등록:
 //   FOODSAFETY_API_KEY = (식약처에서 발급받은 인증키)
 //
