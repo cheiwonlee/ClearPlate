@@ -69,6 +69,9 @@ export default async function handler(req: any, res: any) {
     apiUrl.searchParams.set("method", "foods.search");
     apiUrl.searchParams.set("search_expression", q);
     apiUrl.searchParams.set("format", "json");
+    apiUrl.searchParams.set("region", "KR");
+    apiUrl.searchParams.set("language", "ko");
+    apiUrl.searchParams.set("max_results", "20");
 
     const apiRes = await fetch(apiUrl.toString(), {
       headers: { Authorization: `Bearer ${token}` },
@@ -80,7 +83,16 @@ export default async function handler(req: any, res: any) {
     }
 
     const data = await apiRes.json();
-    const foods = (data.foods?.food ?? []).map((f: any) => ({
+
+    // FatSecret은 결과가 1건일 때 배열이 아니라 객체를 반환함 (유명한 함정)
+    const rawFoods = data.foods?.food;
+    const foodArray = Array.isArray(rawFoods)
+      ? rawFoods
+      : rawFoods
+        ? [rawFoods]
+        : [];
+
+    const foods = foodArray.map((f: any) => ({
       id: f.food_id,
       name: f.food_name,
       brand: f.brand_name ?? "",
