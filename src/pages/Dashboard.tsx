@@ -92,12 +92,12 @@ export default function Dashboard() {
         <div className="card">
           <div className="flex items-baseline justify-between mb-1">
             <div>
-              <div className="text-[11px] tracking-wider text-ink/40 font-semibold">7-DAY TREND</div>
+              <div className="text-[11px] tracking-wider text-ink/40 font-semibold">최근 7일</div>
               <h3 className="display text-lg mt-0.5">주간 칼로리 흐름</h3>
             </div>
             <div className="text-right">
               <div className="display text-2xl tabular-nums">{weekAvgCal.toLocaleString()}</div>
-              <div className="text-[10px] text-ink/40 -mt-1">avg kcal</div>
+              <div className="text-[10px] text-ink/40 -mt-1">평균 kcal</div>
             </div>
           </div>
           <div className="h-36 mt-3 -mx-2">

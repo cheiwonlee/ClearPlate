@@ -15,9 +15,8 @@ import BottomNav from './components/BottomNav';
 
 export default function App() {
   const gender = useAppStore((s) => s.gender);
-  const { enabled, loading, user } = useAuth();
+  const { loading } = useAuth();
 
-  // Supabase가 연결돼 있으면 자동 양방향 동기화
   useHydrateFromCloud();
 
   if (loading) {
@@ -28,19 +27,11 @@ export default function App() {
     );
   }
 
-  // Supabase가 연결돼 있는데 로그인 안 했으면 로그인 화면
-  if (enabled && !user) {
-    return (
-      <div className="phone">
-        <Login />
-      </div>
-    );
-  }
-
   return (
     <div className="phone">
       {!gender ? (
         <Routes>
+          <Route path="/login" element={<Login />} />
           <Route path="*" element={<Onboarding />} />
         </Routes>
       ) : (
@@ -53,6 +44,7 @@ export default function App() {
             <Route path="/articles" element={<Articles />} />
             <Route path="/articles/:id" element={<ArticleDetail />} />
             <Route path="/settings" element={<Settings />} />
+            <Route path="/login" element={<Login />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
           <BottomNav />
