@@ -4,8 +4,12 @@
 // Vercel 환경변수에 등록 (VITE_ 접두사 없이!):
 //   FOODSAFETY_API_KEY = (공공데이터포털에서 발급받은 일반 인증키)
 //
-// ※ 인증키는 발급받은 그대로 붙여넣으세요. 코드가 추가 인코딩하지 않아요.
-//   (공공데이터포털 키는 보통 이미 URL-safe 형태)
+// AMT_NUM 필드 매핑 (식약처 통합DB 표준):
+//   AMT_NUM1=에너지(kcal), 3=단백질(g), 4=지방(g), 6=탄수화물(g),
+//   7=당류(g), 8=식이섬유(g), 13=나트륨(mg),
+//   22=콜레스테롤(mg), 23=포화지방산(g), 24=트랜스지방산(g)
+//
+// ※ 영양성분은 모두 100g 기준이에요. 실제 섭취량은 앱에서 servings(배수)로 조절.
 
 const BASE_URL =
   "https://apis.data.go.kr/1471000/FoodNtrCpntDbInfo02/getFoodNtrCpntDbInq02";
@@ -22,8 +26,6 @@ export default async function handler(req: any, res: any) {
     const apiKey = process.env.FOODSAFETY_API_KEY;
     if (!apiKey) throw new Error("FOODSAFETY_API_KEY missing");
 
-    // serviceKey는 발급받은 그대로 (이미 인코딩됨)
-    // 음식명만 인코딩
     const url =
       `${BASE_URL}?serviceKey=${apiKey}` +
       `&type=json` +
@@ -31,27 +33,21 @@ export default async function handler(req: any, res: any) {
       `&pageNo=1` +
       `&FOOD_NM_KR=${encodeURIComponent(q)}`;
 
-    console.log("Calling:", url.replace(apiKey, "[KEY]"));
-
     const apiRes = await fetch(url);
     const rawText = await apiRes.text();
-
-    console.log("Status:", apiRes.status);
-    console.log("Response (first 800 chars):", rawText.substring(0, 800));
 
     if (!apiRes.ok) {
       throw new Error(
         `API failed: ${apiRes.status} - ${rawText.substring(0, 300)}`,
       );
     }
-
     if (!rawText.trim().startsWith("{") && !rawText.trim().startsWith("[")) {
       throw new Error(`Non-JSON response: ${rawText.substring(0, 300)}`);
     }
 
     const data = JSON.parse(rawText);
 
-    // data.go.kr 표준 응답 구조
+    // 응답 구조: header/body가 최상위에 직접 오는 경우와 response 안에 들어있는 경우 모두 대응
     const header = data?.header ?? data?.response?.header;
     const body = data?.body ?? data?.response?.body;
 
@@ -60,40 +56,42 @@ export default async function handler(req: any, res: any) {
       return res.status(200).json([]);
     }
 
-    // items 처리: 배열 / 객체 / 빈값 모두 대응
-    let items = body?.items ?? [];
-    if (!Array.isArray(items)) {
-      if (items.item)
-        items = Array.isArray(items.item) ? items.item : [items.item];
-      else items = [];
+    // items 처리: 배열, items.item(nested), 객체 등 모두 대응
+    let items: any[] = [];
+    const rawItems = body?.items;
+    if (Array.isArray(rawItems)) {
+      items = rawItems;
+    } else if (rawItems?.item) {
+      items = Array.isArray(rawItems.item) ? rawItems.item : [rawItems.item];
     }
-
-    console.log("Parsed items count:", items.length);
 
     const num = (v: any) => {
       const n = parseFloat(v);
       return isNaN(n) ? 0 : n;
     };
 
-    // FoodNtrCpntDbInfo02 응답 필드 매핑
-    // FOOD_NM_KR: 식품명, MAKER_NAME: 제조사
-    // SERVING_SIZE: 1회제공량, NUTR_CONT_SRTN_QNT: 영양성분 기준량 (보통 100g)
-    // AMT_NUM1: 에너지(kcal)    AMT_NUM3: 단백질(g)     AMT_NUM4: 지방(g)
-    // AMT_NUM6: 탄수화물(g)     AMT_NUM7: 당류(g)        AMT_NUM8: 식이섬유(g)
-    // AMT_NUM13: 나트륨(mg)     AMT_NUM22: 콜레스테롤(mg)
-    // AMT_NUM23: 포화지방산(g)  AMT_NUM24: 트랜스지방산(g)
+    // SERVING_SIZE는 "100g" 같은 문자열로 옴 → 숫자와 단위 분리
+    const parseServing = (s: string | undefined) => {
+      if (!s) return { size: 100, unit: "g" };
+      const m = String(s).match(/([\d.]+)\s*([a-zA-Z가-힣]*)/);
+      if (!m) return { size: 100, unit: "g" };
+      return { size: parseFloat(m[1]) || 100, unit: m[2] || "g" };
+    };
+
     const foods = items.map((r: any, i: number) => {
       const name = r.FOOD_NM_KR || r.DESC_KOR || "알 수 없음";
-      const maker = r.MAKER_NAME || r.BSSH_NM || "";
-      const servingSize =
-        num(r.SERVING_SIZE) || num(r.NUTR_CONT_SRTN_QNT) || 100;
-      const unit = r.SERVING_UNIT || r.NUTR_CONT_SRTN_QNT_UNIT || "g";
+      const maker = r.MAKER_NM || r.MAKER_NAME || r.SELLER_MANUFAC_NM || "";
+      const { size, unit } = parseServing(r.SERVING_SIZE);
+
+      // 카테고리 정보가 있으면 brand 자리에 표시
+      const category = r.FOOD_CAT1_NM || r.DB_GRP_NM || "";
+      const displayBrand = maker || category;
 
       return {
-        id: `${r.FOOD_CD ?? i}-${name}`,
+        id: r.FOOD_CD || `${i}-${name}`,
         name,
-        brand: maker,
-        servingDescription: `${servingSize}${unit}`,
+        brand: displayBrand,
+        servingDescription: `${size}${unit}`,
         nutrients: {
           calories: num(r.AMT_NUM1), // 에너지 (kcal)
           protein: num(r.AMT_NUM3), // 단백질 (g)
@@ -105,7 +103,7 @@ export default async function handler(req: any, res: any) {
           cholesterol: num(r.AMT_NUM22), // 콜레스테롤 (mg)
           saturated: num(r.AMT_NUM23), // 포화지방산 (g)
           trans: num(r.AMT_NUM24), // 트랜스지방산 (g)
-          // 식약처 DB에 없는 항목
+          // 식약처 02 DB는 단·다불포화지방 합계를 별도로 제공하지 않음
           poly: 0,
           mono: 0,
         },
