@@ -2,6 +2,7 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAppStore } from './store/useAppStore';
 import { useAuth } from './hooks/useAuth';
 import { useHydrateFromCloud } from './hooks/useSyncedActions';
+import { useMealReminders } from './hooks/useNotifications';
 import Onboarding from './pages/Onboarding';
 import Home from './pages/Home';
 import AddFood from './pages/AddFood';
@@ -15,9 +16,11 @@ import BottomNav from './components/BottomNav';
 
 export default function App() {
   const gender = useAppStore((s) => s.gender);
+  const notificationsEnabled = useAppStore((s) => s.notificationsEnabled);
   const { loading } = useAuth();
 
   useHydrateFromCloud();
+  useMealReminders(notificationsEnabled);
 
   if (loading) {
     return (

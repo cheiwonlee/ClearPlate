@@ -11,8 +11,25 @@ interface AppState {
   addEntry: (e: FoodEntry) => void;
   addEntries: (es: FoodEntry[]) => void;
   removeEntry: (id: string) => void;
+  favorites: FavoriteFood[];
+  addFavorite: (f: FavoriteFood) => void;
+  removeFavorite: (id: string) => void;
+  notificationsEnabled: boolean;
+  setNotificationsEnabled: (b: boolean) => void;
+  sodiumChecks: boolean[];
+  setSodiumChecks: (checks: boolean[]) => void;
   hydrate: (entries: FoodEntry[], gender: Gender | null, nickname?: string | null) => void;
   reset: () => void;
+}
+
+export interface FavoriteFood {
+  id: string;
+  name: string;
+  brand?: string;
+  category?: string;
+  servingDescription: string;
+  nutrients: Nutrients;
+  addedAt: number;
 }
 
 export const useAppStore = create<AppState>()(
@@ -26,8 +43,18 @@ export const useAppStore = create<AppState>()(
       addEntry: (e) => set((s) => ({ entries: [...s.entries, e] })),
       addEntries: (es) => set((s) => ({ entries: [...s.entries, ...es] })),
       removeEntry: (id) => set((s) => ({ entries: s.entries.filter((x) => x.id !== id) })),
+      favorites: [],
+      addFavorite: (f) => set((s) => {
+        if (s.favorites.some((x) => x.id === f.id)) return s;
+        return { favorites: [f, ...s.favorites] };
+      }),
+      removeFavorite: (id) => set((s) => ({ favorites: s.favorites.filter((x) => x.id !== id) })),
+      notificationsEnabled: false,
+      setNotificationsEnabled: (b) => set({ notificationsEnabled: b }),
+      sodiumChecks: Array(10).fill(false),
+      setSodiumChecks: (checks) => set({ sodiumChecks: checks }),
       hydrate: (entries, gender, nickname) => set({ entries, gender, nickname: nickname ?? null }),
-      reset: () => set({ gender: null, nickname: null, entries: [] }),
+      reset: () => set({ gender: null, nickname: null, entries: [], favorites: [], sodiumChecks: Array(10).fill(false) }),
     }),
     { name: 'clearplate-store' }
   )

@@ -3,17 +3,36 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useAppStore, dailyCalorieTarget } from '../store/useAppStore';
 import { useSyncedActions } from '../hooks/useSyncedActions';
+import { useNotificationPermission, sendTestNotification } from '../hooks/useNotifications';
 import { generateNickname } from '../lib/nickname';
 import InstallGuide from '../components/InstallGuide';
 
 export default function Settings() {
   const navigate = useNavigate();
   const { user, signOut, enabled } = useAuth();
-  const { gender, nickname, reset } = useAppStore();
+  const { gender, nickname, reset, notificationsEnabled, setNotificationsEnabled } = useAppStore();
   const { setGender, setNickname, deleteAccount } = useSyncedActions();
+  const { permission, request, supported } = useNotificationPermission();
   const [showInstall, setShowInstall] = useState(false);
   const [editingNickname, setEditingNickname] = useState(false);
   const [tempNickname, setTempNickname] = useState(nickname || '');
+
+  async function handleToggleNotifications() {
+    if (!notificationsEnabled) {
+      // Enabling: request permission first
+      if (permission !== 'granted') {
+        const result = await request();
+        if (result !== 'granted') {
+          alert('브라우저 알림 권한이 거부되었어요. 브라우저 설정에서 권한을 허용해주세요.');
+          return;
+        }
+      }
+      setNotificationsEnabled(true);
+      setTimeout(() => sendTestNotification(), 500);
+    } else {
+      setNotificationsEnabled(false);
+    }
+  }
 
   async function handleSignOut() {
     if (signOut) await signOut();
@@ -53,13 +72,15 @@ export default function Settings() {
 
   return (
     <div className="pb-32 min-h-screen">
-      <div className="px-6 pt-12 pb-4 flex items-center gap-3">
-        <button onClick={() => navigate(-1)} className="w-10 h-10 rounded-full bg-white border border-black/[0.05] grid place-items-center">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M15 18l-6-6 6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
-        </button>
-        <div>
-          <div className="text-[11px] tracking-[0.18em] text-sage-500 font-semibold">SETTINGS</div>
-          <h1 className="display text-2xl">설정<span className="text-sage-400">.</span></h1>
+      <div className="sticky top-0 z-30 bg-cream/85 backdrop-blur-md">
+        <div className="px-6 pt-12 pb-4 flex items-center gap-3">
+          <button onClick={() => navigate(-1)} className="w-10 h-10 rounded-full bg-white border border-black/[0.05] grid place-items-center shadow-sm active:scale-95 transition">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M15 18l-6-6 6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </button>
+          <div>
+            <div className="text-[11px] tracking-[0.18em] text-sage-500 font-semibold">SETTINGS</div>
+            <h1 className="display text-2xl">설정<span className="text-sage-400">.</span></h1>
+          </div>
         </div>
       </div>
 
@@ -161,6 +182,43 @@ export default function Settings() {
           </div>
         </div>
       </div>
+
+      {/* Notifications */}
+      {supported && (
+        <div className="px-6 mt-3">
+          <div className="card">
+            <div className="text-[11px] tracking-wider text-ink/40 font-semibold mb-2">NOTIFICATIONS</div>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex-1 min-w-0">
+                <div className="display text-lg flex items-center gap-2">
+                  <span>🔔</span> 식사 시간 알림
+                </div>
+                <p className="text-[12px] text-ink/50 mt-0.5 leading-relaxed">
+                  아침 8시, 점심 12시, 저녁 7시에 식사 기록을 잊지 않도록 알려드려요
+                </p>
+              </div>
+              <button
+                onClick={handleToggleNotifications}
+                className={`w-12 h-7 rounded-full relative transition shrink-0 ${
+                  notificationsEnabled ? 'bg-sage-500' : 'bg-ink/15'
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 w-6 h-6 bg-white rounded-full shadow transition-all ${
+                    notificationsEnabled ? 'left-[26px]' : 'left-0.5'
+                  }`}
+                />
+              </button>
+            </div>
+            {notificationsEnabled && permission === 'granted' && (
+              <p className="text-[10px] text-sage-600 mt-2">✓ 알림 활성화됨 (앱이 열려 있을 때만 동작해요)</p>
+            )}
+            {permission === 'denied' && (
+              <p className="text-[10px] text-coral mt-2">⚠️ 브라우저 알림 권한이 차단되어 있어요</p>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Install */}
       <div className="px-6 mt-3">

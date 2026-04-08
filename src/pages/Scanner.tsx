@@ -3,9 +3,11 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { format } from 'date-fns';
 import { useSyncedActions } from '../hooks/useSyncedActions';
 import { MealSlot, MEAL_SLOTS, EMPTY_NUTRIENTS, Nutrients } from '../types';
-import { parseNutritionLabel, mergeWithEmpty } from '../lib/ocrParser';
+import { recognizeFood, recognizeNutritionLabel } from '../lib/vision';
+import { searchFoods, FoodSearchResult, estimateServingGrams } from '../lib/fatsecret';
 
-type Stage = 'capture' | 'preview' | 'scanning' | 'edit';
+type Mode = 'food' | 'label';
+type Stage = 'mode-pick' | 'capture' | 'preview' | 'scanning' | 'food-results' | 'edit';
 
 export default function Scanner() {
   const { slot } = useParams<{ slot: MealSlot }>();
@@ -15,13 +17,18 @@ export default function Scanner() {
   const galleryRef = useRef<HTMLInputElement>(null);
   const { addEntry } = useSyncedActions();
 
-  const [stage, setStage] = useState<Stage>('capture');
+  const [mode, setMode] = useState<Mode>('food');
+  const [stage, setStage] = useState<Stage>('mode-pick');
   const [preview, setPreview] = useState<string | null>(null);
   const [imageFile, setImageFile] = useState<File | null>(null);
-  const [progress, setProgress] = useState(0);
   const [progressLabel, setProgressLabel] = useState('');
   const [error, setError] = useState<string | null>(null);
 
+  // Food mode 결과
+  const [recognizedFoods, setRecognizedFoods] = useState<string[]>([]);
+  const [searchResultsByFood, setSearchResultsByFood] = useState<Map<string, FoodSearchResult[]>>(new Map());
+
+  // Edit form
   const [foodName, setFoodName] = useState('');
   const [servings, setServings] = useState(1);
   const [nutrients, setNutrients] = useState<Nutrients>(EMPTY_NUTRIENTS);
@@ -38,51 +45,67 @@ export default function Scanner() {
     setError(null);
   }
 
-  async function runOCR() {
+  async function runAnalysis() {
     if (!imageFile) return;
     setStage('scanning');
-    setProgress(0);
-    setProgressLabel('OCR 엔진 준비 중…');
+    setProgressLabel(mode === 'food' ? '음식 인식 중…' : '영양성분표 분석 중…');
     setError(null);
 
     try {
-      // 동적 import (번들 사이즈 절약 — Scanner를 안 쓰는 사용자는 다운로드 안 함)
-      const { createWorker } = await import('tesseract.js');
+      if (mode === 'food') {
+        const result = await recognizeFood(imageFile);
+        if (result.foods.length === 0) {
+          setError('음식을 인식하지 못했어요. 다른 사진으로 시도해보세요.');
+          setStage('preview');
+          return;
+        }
 
-      setProgressLabel('한국어 모델 로딩 중…');
-      const worker = await createWorker('kor+eng', 1, {
-        logger: (m: any) => {
-          if (m.status === 'recognizing text') {
-            setProgress(Math.round(m.progress * 100));
-            setProgressLabel('영양성분표 분석 중…');
-          }
-        },
-      });
+        // 각 인식된 음식 이름으로 식약처 API 검색
+        setProgressLabel('영양 정보 검색 중…');
+        const resultsMap = new Map<string, FoodSearchResult[]>();
+        for (const name of result.foods) {
+          try {
+            const foods = await searchFoods(name);
+            if (foods.length > 0) resultsMap.set(name, foods.slice(0, 5));
+          } catch (e) { /* skip */ }
+        }
 
-      setProgressLabel('이미지 인식 중…');
-      const { data } = await worker.recognize(imageFile);
-      await worker.terminate();
-
-      const parsed = parseNutritionLabel(data.text);
-      const merged = mergeWithEmpty(parsed);
-
-      const foundCount = Object.values(parsed).filter((v) => v !== undefined && v !== 0).length;
-      if (foundCount === 0) {
-        setError('영양성분을 인식하지 못했어요. 직접 입력해주세요.');
+        setRecognizedFoods(result.foods);
+        setSearchResultsByFood(resultsMap);
+        setStage('food-results');
+      } else {
+        // Label mode
+        const extracted = await recognizeNutritionLabel(imageFile);
+        const foundCount = Object.values(extracted).filter((v) => v !== 0).length;
+        if (foundCount === 0) {
+          setError('영양성분을 인식하지 못했어요. 직접 입력해주세요.');
+        }
+        setNutrients(extracted);
+        setStage('edit');
       }
-
-      setNutrients(merged);
-      setStage('edit');
     } catch (err: any) {
-      console.error('OCR failed:', err);
-      setError(`OCR 실패: ${err?.message ?? '알 수 없는 오류'}. 직접 입력해주세요.`);
-      setNutrients(EMPTY_NUTRIENTS);
-      setStage('edit');
+      console.error('Analysis failed:', err);
+      setError(`인식 실패: ${err?.message ?? '알 수 없는 오류'}.`);
+      if (mode === 'label') {
+        setNutrients(EMPTY_NUTRIENTS);
+        setStage('edit');
+      } else {
+        setStage('preview');
+      }
     }
+  }
+
+  function selectFoodFromResults(food: FoodSearchResult) {
+    const grams = estimateServingGrams(food.category, food.name);
+    setFoodName(food.name);
+    setServings(grams / 100);
+    setNutrients(food.nutrients);
+    setStage('edit');
   }
 
   function startManualEdit() {
     setNutrients(EMPTY_NUTRIENTS);
+    setFoodName('');
     setStage('edit');
   }
 
@@ -94,7 +117,7 @@ export default function Scanner() {
       slot,
       date: targetDate,
       servings,
-      nutrients: mergeWithEmpty(nutrients),
+      nutrients,
       createdAt: Date.now(),
     });
     navigate('/');
@@ -107,26 +130,76 @@ export default function Scanner() {
 
   return (
     <div className="min-h-screen bg-cream pb-32">
-      {/* Top bar */}
-      <div className="px-6 pt-12 pb-4 flex items-center gap-3">
-        <button onClick={() => navigate(-1)} className="w-10 h-10 rounded-full bg-white border border-black/[0.05] grid place-items-center">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M15 18l-6-6 6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
-        </button>
-        <div>
-          <div className="text-[11px] tracking-[0.18em] text-sage-500 font-semibold">SCAN</div>
-          <h1 className="display text-2xl">{slotLabel}<span className="text-sage-400">.</span></h1>
+      {/* Sticky top bar */}
+      <div className="sticky top-0 z-30 bg-cream/85 backdrop-blur-md">
+        <div className="px-6 pt-12 pb-4 flex items-center gap-3">
+          <button onClick={() => navigate(-1)} className="w-10 h-10 rounded-full bg-white border border-black/[0.05] grid place-items-center shadow-sm active:scale-95 transition">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M15 18l-6-6 6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </button>
+          <div>
+            <div className="text-[11px] tracking-[0.18em] text-sage-500 font-semibold">SCAN</div>
+            <h1 className="display text-2xl">{slotLabel}<span className="text-sage-400">.</span></h1>
+          </div>
         </div>
       </div>
 
+      {/* MODE PICK */}
+      {stage === 'mode-pick' && (
+        <div className="px-6 mt-4 animate-fade-in-up">
+          <h2 className="display text-xl mb-1">무엇을 찍었나요?</h2>
+          <p className="text-[12px] text-ink/50 mb-5">사진의 종류를 선택해주세요</p>
+
+          <div className="space-y-3">
+            <button
+              onClick={() => { setMode('food'); setStage('capture'); }}
+              className="w-full bg-white rounded-3xl p-5 border border-black/[0.05] flex items-center gap-4 active:scale-[0.98] transition shadow-sm hover:border-sage-300"
+            >
+              <div className="w-16 h-16 rounded-2xl bg-sage-50 grid place-items-center text-4xl shrink-0">🍱</div>
+              <div className="flex-1 text-left">
+                <div className="display text-xl">음식 사진</div>
+                <p className="text-[12px] text-ink/50 mt-0.5 leading-relaxed">
+                  음식 자체를 찍으면 AI가 음식 이름을 추정해서 등록해드려요
+                </p>
+                <div className="text-[10px] text-sage-600 font-semibold mt-1">⚡ AI 추천</div>
+              </div>
+              <span className="text-ink/30">→</span>
+            </button>
+
+            <button
+              onClick={() => { setMode('label'); setStage('capture'); }}
+              className="w-full bg-white rounded-3xl p-5 border border-black/[0.05] flex items-center gap-4 active:scale-[0.98] transition shadow-sm hover:border-butter"
+            >
+              <div className="w-16 h-16 rounded-2xl bg-butter/15 grid place-items-center text-4xl shrink-0">📋</div>
+              <div className="flex-1 text-left">
+                <div className="display text-xl">영양성분표</div>
+                <p className="text-[12px] text-ink/50 mt-0.5 leading-relaxed">
+                  제품 뒷면의 영양성분표를 찍으면 영양 정보를 자동으로 입력해드려요
+                </p>
+              </div>
+              <span className="text-ink/30">→</span>
+            </button>
+
+            <button
+              onClick={startManualEdit}
+              className="w-full bg-white/50 rounded-2xl p-4 text-[13px] font-semibold text-ink/60 border border-black/[0.06] active:scale-[0.99] transition"
+            >
+              ✏️ 직접 입력하기
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* CAPTURE STAGE */}
       {stage === 'capture' && (
-        <div className="px-6 mt-4">
+        <div className="px-6 mt-4 animate-fade-in-up">
+          <button onClick={() => setStage('mode-pick')} className="text-[11px] text-ink/40 mb-3">← 다시 선택</button>
           <div className="bg-white rounded-3xl p-8 border border-black/[0.04] text-center">
-            <div className="text-5xl mb-3">📸</div>
-            <h2 className="display text-xl">영양성분표 스캔</h2>
+            <div className="text-5xl mb-3 animate-float">{mode === 'food' ? '🍱' : '📋'}</div>
+            <h2 className="display text-xl">{mode === 'food' ? '음식 사진 촬영' : '영양성분표 스캔'}</h2>
             <p className="text-[12px] text-ink/50 mt-2 leading-relaxed">
-              제품 뒷면의 영양성분표를 촬영하면<br />
-              자동으로 영양 정보를 분석해드려요.
+              {mode === 'food'
+                ? '한 그릇이 잘 보이게 찍어주세요.\nAI가 자동으로 음식을 인식해드려요.'
+                : '제품 뒷면의 영양성분표를\n또렷하게 찍어주세요.'}
             </p>
           </div>
 
@@ -141,13 +214,21 @@ export default function Scanner() {
             </button>
           </div>
 
-          <button onClick={startManualEdit} className="w-full mt-4 bg-white rounded-2xl py-4 text-[13px] font-semibold text-ink/60 border border-black/[0.06] active:scale-[0.99] transition">
-            ✏️ 직접 입력하기
-          </button>
-
-          <div className="mt-6 rounded-2xl bg-ink/[0.03] p-4 text-[11px] text-ink/50 leading-relaxed">
-            <div className="font-semibold text-ink/70 mb-1">💡 OCR 사용 안내</div>
-            처음 사용 시 한국어 모델(약 10MB)을 다운로드해요. 인터넷이 빠른 곳에서 한 번만 받으면 이후엔 빠르게 동작해요. OCR 정확도는 라벨의 인쇄 상태와 촬영 각도에 따라 달라질 수 있어요.
+          <div className="mt-6 rounded-2xl bg-ink/[0.03] p-4 text-[11px] text-ink/50 leading-relaxed space-y-1">
+            <div className="font-semibold text-ink/70 mb-1">💡 잘 찍는 방법</div>
+            {mode === 'food' ? (
+              <>
+                <div>• 음식이 화면 중앙에 잘 보이도록</div>
+                <div>• 위에서 내려다본 각도가 가장 잘 인식돼요</div>
+                <div>• 한 가지 음식만 찍으면 정확도 ↑</div>
+              </>
+            ) : (
+              <>
+                <div>• 영양성분표 부분만 화면에 가득 차게</div>
+                <div>• 충분한 밝기에서 평평하게</div>
+                <div>• 글자가 흐리면 가까이서 한 번 더</div>
+              </>
+            )}
           </div>
 
           <input ref={fileRef} type="file" accept="image/*" capture="environment" onChange={handleFileChange} className="hidden" />
@@ -157,27 +238,32 @@ export default function Scanner() {
 
       {/* PREVIEW STAGE */}
       {stage === 'preview' && preview && (
-        <div className="px-6 mt-4">
+        <div className="px-6 mt-4 animate-fade-in-up">
+          {error && (
+            <div className="rounded-2xl bg-coral/10 border border-coral/20 p-3 text-[12px] text-coral mb-3">
+              ⚠️ {error}
+            </div>
+          )}
           <div className="bg-white rounded-3xl p-3 border border-black/[0.04]">
             <img src={preview} alt="" className="rounded-2xl w-full max-h-[50vh] object-contain" />
           </div>
           <div className="grid grid-cols-2 gap-3 mt-4">
-            <button onClick={() => { setStage('capture'); setPreview(null); }} className="bg-white rounded-2xl py-4 text-[13px] font-semibold text-ink/60 border border-black/[0.06] active:scale-[0.99] transition">
+            <button onClick={() => { setStage('capture'); setPreview(null); setError(null); }} className="bg-white rounded-2xl py-4 text-[13px] font-semibold text-ink/60 border border-black/[0.06] active:scale-[0.99] transition">
               다시 찍기
             </button>
-            <button onClick={runOCR} className="bg-sage-500 text-cream rounded-2xl py-4 text-[13px] font-semibold active:scale-[0.99] transition">
-              🔍 자동 분석
+            <button onClick={runAnalysis} className="bg-sage-500 text-cream rounded-2xl py-4 text-[13px] font-semibold active:scale-[0.99] transition">
+              ✨ AI 분석
             </button>
           </div>
           <button onClick={startManualEdit} className="w-full mt-3 text-[12px] text-ink/40 underline">
-            OCR 건너뛰고 직접 입력
+            건너뛰고 직접 입력
           </button>
         </div>
       )}
 
       {/* SCANNING STAGE */}
       {stage === 'scanning' && (
-        <div className="px-6 mt-8">
+        <div className="px-6 mt-8 animate-fade-in">
           {preview && (
             <div className="bg-white rounded-3xl p-3 border border-black/[0.04] relative overflow-hidden">
               <img src={preview} alt="" className="rounded-2xl w-full max-h-[40vh] object-contain" />
@@ -185,18 +271,77 @@ export default function Scanner() {
             </div>
           )}
           <div className="mt-6 text-center">
-            <div className="display text-2xl text-sage-600">{progress}<span className="text-base text-ink/40">%</span></div>
-            <p className="text-[12px] text-ink/50 mt-1">{progressLabel}</p>
+            <div className="text-3xl animate-pulse-soft">{mode === 'food' ? '🤖' : '🔍'}</div>
+            <p className="text-[13px] text-ink/60 mt-2 font-semibold">{progressLabel}</p>
+            <p className="text-[11px] text-ink/40 mt-1">
+              {mode === 'food' ? 'GPT-4o Vision으로 분석 중…' : '잠시만 기다려주세요…'}
+            </p>
           </div>
-          <div className="mt-4 h-1.5 bg-ink/[0.06] rounded-full overflow-hidden">
-            <div className="h-full bg-sage-500 transition-all" style={{ width: `${progress}%` }} />
+        </div>
+      )}
+
+      {/* FOOD RESULTS STAGE — 음식 인식 결과 선택 */}
+      {stage === 'food-results' && (
+        <div className="px-6 mt-4 animate-fade-in-up">
+          <div className="card">
+            <div className="text-[11px] tracking-wider text-sage-500 font-semibold">RECOGNIZED</div>
+            <h2 className="display text-xl mt-1">이 음식이 맞나요?</h2>
+            <p className="text-[12px] text-ink/50 mt-1">AI가 인식한 음식 중에서 골라주세요</p>
+
+            <div className="mt-4 flex flex-wrap gap-2">
+              {recognizedFoods.map((name) => (
+                <span key={name} className="px-3 py-1.5 rounded-full bg-sage-50 text-sage-600 text-[12px] font-semibold">
+                  {name}
+                </span>
+              ))}
+            </div>
           </div>
+
+          {recognizedFoods.map((name) => {
+            const results = searchResultsByFood.get(name) ?? [];
+            return (
+              <div key={name} className="mt-4">
+                <div className="text-[11px] text-ink/40 mb-2 font-semibold">{name} · {results.length}건</div>
+                <div className="space-y-2">
+                  {results.length === 0 ? (
+                    <div className="bg-white rounded-2xl p-4 text-center text-[12px] text-ink/40">
+                      식약처 DB에서 결과를 못 찾았어요
+                    </div>
+                  ) : (
+                    results.map((food) => (
+                      <button
+                        key={food.id}
+                        onClick={() => selectFoodFromResults(food)}
+                        className="w-full bg-white rounded-2xl p-3 border border-black/[0.04] flex items-center justify-between active:scale-[0.99] transition hover:border-sage-300"
+                      >
+                        <div className="text-left flex-1 min-w-0">
+                          <div className="text-[13px] font-semibold truncate">{food.name}</div>
+                          <div className="text-[10px] text-ink/40">{food.brand} · {food.servingDescription}</div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <div className="display text-base tabular-nums">{Math.round(food.nutrients.calories)}</div>
+                          <div className="text-[9px] text-ink/40">kcal</div>
+                        </div>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </div>
+            );
+          })}
+
+          <button
+            onClick={() => { setStage('preview'); }}
+            className="w-full mt-4 text-[12px] text-ink/40 underline"
+          >
+            다시 분석 / 직접 입력
+          </button>
         </div>
       )}
 
       {/* EDIT STAGE */}
       {stage === 'edit' && (
-        <div className="px-6 mt-4 space-y-3">
+        <div className="px-6 mt-4 space-y-3 animate-fade-in-up">
           {error && (
             <div className="rounded-2xl bg-butter/15 border border-butter/30 p-3 text-[12px] text-ink/70">
               ⚠️ {error}
@@ -215,7 +360,7 @@ export default function Scanner() {
           </div>
 
           <div className="card">
-            <div className="text-[11px] tracking-wider text-ink/40 font-semibold mb-3">영양성분 (100g 또는 1회 제공량 기준)</div>
+            <div className="text-[11px] tracking-wider text-ink/40 font-semibold mb-3">영양성분</div>
             <div className="grid grid-cols-2 gap-3">
               <NumField label="칼로리" value={nutrients.calories} unit="kcal" onChange={(v) => updateField('calories', v)} />
               <NumField label="나트륨" value={nutrients.sodium} unit="mg" onChange={(v) => updateField('sodium', v)} />
@@ -231,7 +376,7 @@ export default function Scanner() {
           </div>
 
           <div className="card flex items-center justify-between">
-            <span className="text-[13px] font-semibold">섭취량</span>
+            <span className="text-[13px] font-semibold">섭취량 (1인분 기준)</span>
             <div className="flex items-center gap-3">
               <button onClick={() => setServings(Math.max(0.1, servings - 0.5))} className="w-8 h-8 rounded-full bg-ink/[0.06] grid place-items-center">−</button>
               <span className="display text-xl tabular-nums w-10 text-center">{servings.toFixed(1)}</span>
@@ -239,11 +384,7 @@ export default function Scanner() {
             </div>
           </div>
 
-          <button
-            onClick={handleSave}
-            disabled={!foodName.trim()}
-            className="btn-primary disabled:opacity-50"
-          >
+          <button onClick={handleSave} disabled={!foodName.trim()} className="btn-primary disabled:opacity-50">
             {slotLabel}에 등록하기
           </button>
         </div>
