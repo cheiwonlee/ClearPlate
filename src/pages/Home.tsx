@@ -27,13 +27,27 @@ export default function Home() {
   const carbTargetG = Math.round((calTarget * 0.55) / 4);
   const proteinTargetG = Math.round((calTarget * 0.15) / 4);
 
-  // 위해가능영양소 누적 경고
+  // 위해가능영양소 누적 경고 (과다)
   const overCalories = totals.calories > calTarget;
   const overFat = totals.fat * 9 > calTarget * 0.2;
   const overSodium = totals.sodium > 2000;
   const overSugar = totals.sugar > 50;
   const severeLipid =
     totals.cholesterol > 300 || totals.saturated > 22 || totals.trans > 2;
+
+  // 부족 경고 (한국인 영양섭취기준 2020 기반)
+  // 식사가 한 건이라도 있을 때만 부족 체크 (빈 날엔 안 보임)
+  const hasAnyEntry = dayEntries.length > 0;
+  const isPastOrEvening =
+    selectedDate < new Date(new Date().setHours(0, 0, 0, 0)) ||
+    new Date().getHours() >= 18;
+  const showLowWarnings = hasAnyEntry && isPastOrEvening;
+
+  const lowCalories = showLowWarnings && totals.calories < 1200;
+  const lowCarbs = showLowWarnings && totals.carbs < 130;
+  const lowProtein = showLowWarnings && totals.protein < 50;
+  const lowFat = showLowWarnings && totals.fat < 30;
+  const lowFiber = showLowWarnings && totals.fiber < 20;
 
   function navigateToAdd(slotKey: string) {
     navigate(`/add/${slotKey}?date=${dateKey}`);
@@ -95,6 +109,13 @@ export default function Home() {
         {overFat && !severeLipid && <Banner emoji="🥩" title="지방 섭취 과다" body="총 에너지의 20%를 초과했어요." />}
         {overSodium && <Banner emoji="🧂" title="나트륨 과다" body="권장량 2,000mg을 초과했어요. 고혈압·위암 위험!" />}
         {overSugar && <Banner emoji="🍰" title="당류 과다" body="WHO 권장량 50g을 초과했어요. 비만·당뇨 위험!" />}
+
+        {/* 부족 경고 — 과다도 나쁘지만 부족도 나쁨 */}
+        {lowCalories && <InfoBanner emoji="📉" title="섭취 칼로리 부족" body="1,200kcal 미만이면 기초대사량을 못 채워요. 무리한 절식은 근손실로 이어져요." />}
+        {lowCarbs && <InfoBanner emoji="🍚" title="탄수화물 부족" body="뇌의 주 에너지원이에요. 130g/일 이하면 집중력·기분이 떨어질 수 있어요." />}
+        {lowProtein && <InfoBanner emoji="🥚" title="단백질 부족" body="50g/일 이하면 근육 유지가 어려워요. 한국인 권장 약 65g." />}
+        {lowFat && <InfoBanner emoji="🥑" title="지방 부족" body="지용성 비타민(A·D·E·K) 흡수에 지방이 필요해요. 30g 이상 권장." />}
+        {lowFiber && <InfoBanner emoji="🌾" title="식이섬유 부족" body="20g/일 이상이 권장량이에요. 채소·과일·통곡물을 챙기세요." />}
       </div>
 
       {/* 영양 카드 */}
@@ -276,6 +297,20 @@ function Banner({ emoji, title, body }: { emoji: string; title: string; body: st
         <span className="text-base mt-0.5">{emoji}</span>
         <div>
           <h3 className="font-semibold text-ink text-[14px]">{title}</h3>
+          <p className="text-[12px] text-ink/60 mt-0.5">{body}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function InfoBanner({ emoji, title, body }: { emoji: string; title: string; body: string }) {
+  return (
+    <div className="rounded-3xl p-4 bg-sage-50 border border-sage-100">
+      <div className="flex items-start gap-3">
+        <span className="text-base mt-0.5">{emoji}</span>
+        <div>
+          <h3 className="font-semibold text-sage-600 text-[14px]">{title}</h3>
           <p className="text-[12px] text-ink/60 mt-0.5">{body}</p>
         </div>
       </div>
