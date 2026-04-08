@@ -52,8 +52,8 @@ export default async function handler(req: any, res: any) {
     const data = JSON.parse(rawText);
 
     // data.go.kr 표준 응답 구조
-    const header = data?.response?.header;
-    const body = data?.response?.body;
+    const header = data?.header ?? data?.response?.header;
+    const body = data?.body ?? data?.response?.body;
 
     if (header && header.resultCode !== "00") {
       console.log("API error:", header.resultCode, header.resultMsg);
