@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 
+type SignupStage = 'idle' | 'sent';
+
 export default function Login() {
   const navigate = useNavigate();
   const { signIn, signUp, enabled } = useAuth();
@@ -10,26 +12,86 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [info, setInfo] = useState<string | null>(null);
+  const [signupStage, setSignupStage] = useState<SignupStage>('idle');
 
-  async function handleSubmit(e: React.FormEvent) {
+  async function handleSignIn(e: React.FormEvent) {
     e.preventDefault();
-    setError(null); setInfo(null); setLoading(true);
+    setError(null);
+    setLoading(true);
     try {
-      if (mode === 'signin') {
-        const { error } = await signIn(email, password);
-        if (error) throw error;
-        navigate('/');
-      } else {
-        const { error } = await signUp(email, password);
-        if (error) throw error;
-        setInfo('이메일 인증 링크를 확인해주세요!');
-      }
+      const { error } = await signIn(email, password);
+      if (error) throw error;
+      navigate('/');
     } catch (err: any) {
-      setError(err.message ?? '오류가 발생했어요');
+      setError(err.message ?? '로그인에 실패했어요');
     } finally {
       setLoading(false);
     }
+  }
+
+  async function handleSendVerification(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      const { error } = await signUp(email, password);
+      if (error) throw error;
+      // Supabase는 기본으로 이메일 확인 링크를 발송해요
+      setSignupStage('sent');
+    } catch (err: any) {
+      setError(err.message ?? '인증 메일 발송에 실패했어요');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function switchMode(next: 'signin' | 'signup') {
+    setMode(next);
+    setError(null);
+    setSignupStage('idle');
+  }
+
+  // Signup sent state — waiting for email verification
+  if (mode === 'signup' && signupStage === 'sent') {
+    return (
+      <div className="min-h-screen flex flex-col px-7 py-16 bg-cream">
+        <div className="flex-1 flex flex-col justify-center animate-fade-in-up">
+          <div className="text-6xl mb-4">📧</div>
+          <div className="text-[11px] tracking-[0.22em] text-sage-500 font-semibold">EMAIL SENT</div>
+          <h1 className="display text-[36px] leading-[1.05] text-ink mt-2">
+            이메일을 확인해주세요<span className="text-sage-400">.</span>
+          </h1>
+          <p className="mt-4 text-[13px] leading-relaxed text-ink/60">
+            <span className="font-semibold text-ink">{email}</span> 으로<br />
+            인증 링크를 보냈어요.
+          </p>
+          <div className="mt-6 rounded-2xl bg-sage-50 border border-sage-100 p-5">
+            <div className="text-[12px] font-semibold text-sage-600 mb-2">✨ 다음 단계</div>
+            <ol className="space-y-2 text-[12px] text-ink/70 leading-relaxed">
+              <li>1. 받은 편지함에서 ClearPlate 메일을 열어주세요</li>
+              <li>2. 인증 링크를 클릭하면 가입이 완료돼요</li>
+              <li>3. 완료 후 로그인 페이지로 돌아와서 로그인해주세요</li>
+            </ol>
+            <p className="text-[11px] text-ink/50 mt-3">
+              메일이 안 보이면 스팸함을 확인해보세요
+            </p>
+          </div>
+
+          <button
+            onClick={() => switchMode('signin')}
+            className="btn-primary mt-6"
+          >
+            로그인 페이지로
+          </button>
+          <button
+            onClick={() => setSignupStage('idle')}
+            className="mt-3 text-[12px] text-ink/40 underline"
+          >
+            이메일 주소 다시 입력
+          </button>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -44,7 +106,7 @@ export default function Login() {
           )}
         </h1>
         <p className="mt-4 text-[14px] leading-relaxed text-ink/50">
-          {mode === 'signin' ? '오늘의 접시를 기록해봐요.' : '이메일로 가입하면 여러 기기에서 동기화돼요.'}
+          {mode === 'signin' ? '오늘의 접시를 기록해봐요.' : '이메일 인증 후 가입이 완료돼요.'}
         </p>
 
         {!enabled && (
@@ -54,7 +116,7 @@ export default function Login() {
         )}
 
         {enabled && (
-          <form onSubmit={handleSubmit} className="mt-8 space-y-3">
+          <form onSubmit={mode === 'signin' ? handleSignIn : handleSendVerification} className="mt-8 space-y-3">
             <input
               type="email" required placeholder="이메일"
               value={email} onChange={(e) => setEmail(e.target.value)}
@@ -67,17 +129,27 @@ export default function Login() {
             />
 
             {error && <div className="text-[12px] text-coral bg-coral/10 rounded-xl px-4 py-3">{error}</div>}
-            {info && <div className="text-[12px] text-sage-600 bg-sage-50 rounded-xl px-4 py-3">{info}</div>}
 
             <button type="submit" disabled={loading} className="btn-primary disabled:opacity-50">
-              {loading ? '잠시만요…' : mode === 'signin' ? '로그인' : '가입하기'}
+              {loading
+                ? '잠시만요…'
+                : mode === 'signin'
+                  ? '로그인'
+                  : '📧 인증 메일 발송'}
             </button>
+
+            {mode === 'signup' && (
+              <p className="text-[11px] text-ink/40 text-center leading-relaxed">
+                가입 전에 이메일 인증이 필요해요.<br />
+                인증 메일을 발송한 후 메일의 링크를 클릭하면 가입이 완료돼요.
+              </p>
+            )}
           </form>
         )}
 
         {enabled && (
           <button
-            onClick={() => { setMode(mode === 'signin' ? 'signup' : 'signin'); setError(null); setInfo(null); }}
+            onClick={() => switchMode(mode === 'signin' ? 'signup' : 'signin')}
             className="mt-5 text-[13px] text-ink/50"
           >
             {mode === 'signin' ? '계정이 없나요? ' : '이미 계정이 있나요? '}
@@ -87,7 +159,6 @@ export default function Login() {
           </button>
         )}
 
-        {/* Divider */}
         <div className="my-6 flex items-center gap-3">
           <div className="flex-1 h-px bg-ink/10" />
           <span className="text-[10px] text-ink/30 tracking-wider">OR</span>

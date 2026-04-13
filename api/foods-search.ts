@@ -18,7 +18,7 @@ export default async function handler(req: any, res: any) {
 
     const url =
       `${BASE_URL}?serviceKey=${apiKey}` +
-      `&type=json&numOfRows=20&pageNo=1` +
+      `&type=json&numOfRows=50&pageNo=1` +
       `&FOOD_NM_KR=${encodeURIComponent(q)}`;
 
     const apiRes = await fetch(url);

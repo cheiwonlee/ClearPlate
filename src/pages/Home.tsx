@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useMemo, useState, useEffect } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   addDays, addMonths, eachDayOfInterval, endOfMonth, endOfWeek,
-  format, isSameDay, isSameMonth, startOfMonth, startOfWeek, subMonths,
+  format, isSameDay, isSameMonth, parseISO, startOfMonth, startOfWeek, subMonths,
 } from 'date-fns';
 import { ko } from 'date-fns/locale';
 import Header from '../components/Header';
@@ -54,10 +54,40 @@ const NUTRIENT_INFO: Record<string, { emoji: string; title: string; danger: stri
 };
 
 export default function Home() {
-  const [selectedDate, setSelectedDate] = useState(new Date());
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialDate = (() => {
+    const d = searchParams.get('date');
+    if (d) {
+      try { return parseISO(d); } catch { return new Date(); }
+    }
+    return new Date();
+  })();
+  const [selectedDate, setSelectedDateRaw] = useState(initialDate);
   const [calendarMode, setCalendarMode] = useState<'week' | 'month'>('week');
-  const [calendarMonth, setCalendarMonth] = useState(new Date());
+  const [calendarMonth, setCalendarMonth] = useState(initialDate);
   const [tooltipKey, setTooltipKey] = useState<string | null>(null);
+
+  // Sync selectedDate with URL
+  function setSelectedDate(d: Date) {
+    setSelectedDateRaw(d);
+    const key = format(d, 'yyyy-MM-dd');
+    const todayKey = format(new Date(), 'yyyy-MM-dd');
+    if (key === todayKey) setSearchParams({}, { replace: true });
+    else setSearchParams({ date: key }, { replace: true });
+  }
+
+  // React to URL changes (when navigated back from AddFood with ?date=)
+  useEffect(() => {
+    const d = searchParams.get('date');
+    if (d) {
+      try {
+        const parsed = parseISO(d);
+        if (!isSameDay(parsed, selectedDate)) setSelectedDateRaw(parsed);
+      } catch {}
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
+
   const navigate = useNavigate();
   const { entries, gender, nickname } = useAppStore();
   const { removeEntry } = useSyncedActions();

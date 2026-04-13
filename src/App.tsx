@@ -3,6 +3,7 @@ import { useAppStore } from './store/useAppStore';
 import { useAuth } from './hooks/useAuth';
 import { useHydrateFromCloud } from './hooks/useSyncedActions';
 import { useMealReminders } from './hooks/useNotifications';
+import ScrollToTop from './components/ScrollToTop';
 import Onboarding from './pages/Onboarding';
 import Home from './pages/Home';
 import AddFood from './pages/AddFood';
@@ -12,6 +13,7 @@ import ArticleDetail from './pages/ArticleDetail';
 import Login from './pages/Login';
 import Scanner from './pages/Scanner';
 import Settings from './pages/Settings';
+import Profile from './pages/Profile';
 import BottomNav from './components/BottomNav';
 
 export default function App() {
@@ -32,6 +34,7 @@ export default function App() {
 
   return (
     <div className="phone">
+      <ScrollToTop />
       {!gender ? (
         <Routes>
           <Route path="/login" element={<Login />} />
@@ -47,6 +50,7 @@ export default function App() {
             <Route path="/articles" element={<Articles />} />
             <Route path="/articles/:id" element={<ArticleDetail />} />
             <Route path="/settings" element={<Settings />} />
+            <Route path="/profile" element={<Profile />} />
             <Route path="/login" element={<Login />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

@@ -5,8 +5,10 @@ import { FoodEntry, Gender, Nutrients, EMPTY_NUTRIENTS } from '../types';
 interface AppState {
   gender: Gender | null;
   nickname: string | null;
+  profilePhoto: string | null;
   setGender: (g: Gender) => void;
   setNickname: (n: string) => void;
+  setProfilePhoto: (photo: string | null) => void;
   entries: FoodEntry[];
   addEntry: (e: FoodEntry) => void;
   addEntries: (es: FoodEntry[]) => void;
@@ -37,8 +39,10 @@ export const useAppStore = create<AppState>()(
     (set) => ({
       gender: null,
       nickname: null,
+      profilePhoto: null,
       setGender: (g) => set({ gender: g }),
       setNickname: (n) => set({ nickname: n }),
+      setProfilePhoto: (photo) => set({ profilePhoto: photo }),
       entries: [],
       addEntry: (e) => set((s) => ({ entries: [...s.entries, e] })),
       addEntries: (es) => set((s) => ({ entries: [...s.entries, ...es] })),
@@ -54,7 +58,7 @@ export const useAppStore = create<AppState>()(
       sodiumChecks: Array(10).fill(false),
       setSodiumChecks: (checks) => set({ sodiumChecks: checks }),
       hydrate: (entries, gender, nickname) => set({ entries, gender, nickname: nickname ?? null }),
-      reset: () => set({ gender: null, nickname: null, entries: [], favorites: [], sodiumChecks: Array(10).fill(false) }),
+      reset: () => set({ gender: null, nickname: null, profilePhoto: null, entries: [], favorites: [], sodiumChecks: Array(10).fill(false) }),
     }),
     { name: 'clearplate-store' }
   )

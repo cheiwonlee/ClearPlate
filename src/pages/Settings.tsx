@@ -1,38 +1,19 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
-import { useAppStore, dailyCalorieTarget } from '../store/useAppStore';
+import { useAppStore } from '../store/useAppStore';
 import { useSyncedActions } from '../hooks/useSyncedActions';
 import { useNotificationPermission, sendTestNotification } from '../hooks/useNotifications';
-import { generateNickname } from '../lib/nickname';
 import InstallGuide from '../components/InstallGuide';
 
 export default function Settings() {
   const navigate = useNavigate();
   const { user, signOut, enabled } = useAuth();
-  const { gender, nickname, reset, notificationsEnabled, setNotificationsEnabled } = useAppStore();
-  const { setGender, setNickname, deleteAccount } = useSyncedActions();
+  const { reset, notificationsEnabled, setNotificationsEnabled } = useAppStore();
+  const { deleteAccount } = useSyncedActions();
   const { permission, request, supported } = useNotificationPermission();
   const [showInstall, setShowInstall] = useState(false);
-  const [editingNickname, setEditingNickname] = useState(false);
-  const [tempNickname, setTempNickname] = useState(nickname || '');
-
-  async function handleToggleNotifications() {
-    if (!notificationsEnabled) {
-      // Enabling: request permission first
-      if (permission !== 'granted') {
-        const result = await request();
-        if (result !== 'granted') {
-          alert('브라우저 알림 권한이 거부되었어요. 브라우저 설정에서 권한을 허용해주세요.');
-          return;
-        }
-      }
-      setNotificationsEnabled(true);
-      setTimeout(() => sendTestNotification(), 500);
-    } else {
-      setNotificationsEnabled(false);
-    }
-  }
+  const [modal, setModal] = useState<'privacy' | 'terms' | 'about' | null>(null);
 
   async function handleSignOut() {
     if (signOut) await signOut();
@@ -52,23 +33,21 @@ export default function Settings() {
     navigate('/');
   }
 
-  function handleSaveNickname() {
-    const trimmed = tempNickname.trim();
-    if (trimmed) {
-      setNickname(trimmed);
+  async function handleToggleNotifications() {
+    if (!notificationsEnabled) {
+      if (permission !== 'granted') {
+        const result = await request();
+        if (result !== 'granted') {
+          alert('브라우저 알림 권한이 거부되었어요.');
+          return;
+        }
+      }
+      setNotificationsEnabled(true);
+      setTimeout(() => sendTestNotification(), 500);
+    } else {
+      setNotificationsEnabled(false);
     }
-    setEditingNickname(false);
   }
-
-  function handleRandomNickname() {
-    const random = generateNickname();
-    setTempNickname(random);
-    if (!editingNickname) {
-      setNickname(random);
-    }
-  }
-
-  const displayName = nickname || (user?.email?.split('@')[0]) || '게스트';
 
   return (
     <div className="pb-32 min-h-screen">
@@ -84,108 +63,9 @@ export default function Settings() {
         </div>
       </div>
 
-      {/* Profile */}
-      <div className="px-6 mt-2">
-        <div className="card">
-          <div className="text-[11px] tracking-wider text-ink/40 font-semibold mb-3">PROFILE</div>
-          <div className="flex items-center gap-3">
-            <div className="w-14 h-14 rounded-full bg-sage-100 grid place-items-center shrink-0">
-              <span className="display text-2xl text-sage-600">{displayName[0]?.toUpperCase()}</span>
-            </div>
-            <div className="flex-1 min-w-0">
-              {editingNickname ? (
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={tempNickname}
-                    onChange={(e) => setTempNickname(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && handleSaveNickname()}
-                    autoFocus
-                    placeholder="닉네임을 입력하세요"
-                    className="flex-1 min-w-0 bg-cream rounded-lg px-3 py-2 text-[14px] outline-none border border-sage-200"
-                  />
-                  <button onClick={handleSaveNickname} className="text-[12px] font-semibold text-sage-600 px-2">저장</button>
-                </div>
-              ) : (
-                <div>
-                  <div className="text-[15px] font-bold truncate">{displayName}</div>
-                  {user?.email && <div className="text-[11px] text-ink/40 truncate">{user.email}</div>}
-                  {!user && <div className="text-[11px] text-ink/40">게스트 모드</div>}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Nickname controls */}
-          <div className="mt-4 flex gap-2">
-            <button
-              onClick={() => { setTempNickname(nickname || ''); setEditingNickname(true); }}
-              className="flex-1 bg-cream rounded-xl py-2.5 text-[12px] font-semibold text-ink/70 active:scale-[0.98] transition"
-            >
-              ✏️ 닉네임 변경
-            </button>
-            <button
-              onClick={handleRandomNickname}
-              className="flex-1 bg-sage-50 rounded-xl py-2.5 text-[12px] font-semibold text-sage-600 active:scale-[0.98] transition"
-            >
-              🎲 랜덤 생성
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Login button (if not logged in) */}
-      {enabled && !user && (
-        <div className="px-6 mt-3">
-          <button
-            onClick={() => navigate('/login')}
-            className="w-full card text-left active:scale-[0.99] transition flex items-center justify-between"
-          >
-            <div>
-              <div className="text-[11px] tracking-wider text-ink/40 font-semibold mb-1">ACCOUNT</div>
-              <div className="display text-lg">로그인하기</div>
-              <p className="text-[11px] text-ink/50 mt-0.5">여러 기기에서 데이터를 동기화할 수 있어요</p>
-            </div>
-            <span className="text-2xl">🔑</span>
-          </button>
-        </div>
-      )}
-
-      {/* Gender */}
-      <div className="px-6 mt-3">
-        <div className="card">
-          <div className="text-[11px] tracking-wider text-ink/40 font-semibold mb-3">성별 / 권장 칼로리</div>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              onClick={() => setGender('female')}
-              className={`rounded-2xl p-3 text-left border transition ${
-                gender === 'female' ? 'bg-ink text-cream border-ink' : 'bg-white border-black/[0.06]'
-              }`}
-            >
-              <div className={`text-[10px] ${gender === 'female' ? 'text-cream/60' : 'text-ink/40'}`}>FEMALE</div>
-              <div className="display text-base">여성</div>
-              <div className={`display text-lg ${gender === 'female' ? 'text-sage-300' : 'text-sage-500'}`}>2,000</div>
-            </button>
-            <button
-              onClick={() => setGender('male')}
-              className={`rounded-2xl p-3 text-left border transition ${
-                gender === 'male' ? 'bg-ink text-cream border-ink' : 'bg-white border-black/[0.06]'
-              }`}
-            >
-              <div className={`text-[10px] ${gender === 'male' ? 'text-cream/60' : 'text-ink/40'}`}>MALE</div>
-              <div className="display text-base">남성</div>
-              <div className={`display text-lg ${gender === 'male' ? 'text-sage-300' : 'text-sage-500'}`}>2,600</div>
-            </button>
-          </div>
-          <div className="text-[10px] text-ink/40 mt-2">
-            현재 설정: 일일 {dailyCalorieTarget(gender).toLocaleString()} kcal
-          </div>
-        </div>
-      </div>
-
       {/* Notifications */}
       {supported && (
-        <div className="px-6 mt-3">
+        <div className="px-6 mt-4 animate-fade-in-up">
           <div className="card">
             <div className="text-[11px] tracking-wider text-ink/40 font-semibold mb-2">NOTIFICATIONS</div>
             <div className="flex items-center justify-between gap-3">
@@ -194,40 +74,34 @@ export default function Settings() {
                   <span>🔔</span> 식사 시간 알림
                 </div>
                 <p className="text-[12px] text-ink/50 mt-0.5 leading-relaxed">
-                  아침 8시, 점심 12시, 저녁 7시에 식사 기록을 잊지 않도록 알려드려요
+                  아침 8시, 점심 12시, 저녁 7시에 식사 기록 리마인더
                 </p>
               </div>
               <button
                 onClick={handleToggleNotifications}
-                className={`w-12 h-7 rounded-full relative transition shrink-0 ${
-                  notificationsEnabled ? 'bg-sage-500' : 'bg-ink/15'
-                }`}
+                className={`w-12 h-7 rounded-full relative transition shrink-0 ${notificationsEnabled ? 'bg-sage-500' : 'bg-ink/15'}`}
               >
-                <span
-                  className={`absolute top-0.5 w-6 h-6 bg-white rounded-full shadow transition-all ${
-                    notificationsEnabled ? 'left-[26px]' : 'left-0.5'
-                  }`}
-                />
+                <span className={`absolute top-0.5 w-6 h-6 bg-white rounded-full shadow transition-all ${notificationsEnabled ? 'left-[26px]' : 'left-0.5'}`} />
               </button>
             </div>
             {notificationsEnabled && permission === 'granted' && (
-              <p className="text-[10px] text-sage-600 mt-2">✓ 알림 활성화됨 (앱이 열려 있을 때만 동작해요)</p>
+              <p className="text-[10px] text-sage-600 mt-2">✓ 앱이 열려 있을 때 알림이 동작해요</p>
             )}
             {permission === 'denied' && (
-              <p className="text-[10px] text-coral mt-2">⚠️ 브라우저 알림 권한이 차단되어 있어요</p>
+              <p className="text-[10px] text-coral mt-2">⚠️ 브라우저 설정에서 권한 허용 필요</p>
             )}
           </div>
         </div>
       )}
 
       {/* Install */}
-      <div className="px-6 mt-3">
+      <div className="px-6 mt-3 animate-fade-in-up stagger-1">
         <button onClick={() => setShowInstall(true)} className="w-full card text-left active:scale-[0.99] transition">
           <div className="text-[11px] tracking-wider text-ink/40 font-semibold mb-2">INSTALL</div>
           <div className="flex items-center justify-between">
             <div className="flex-1">
               <div className="display text-lg">앱처럼 설치하기</div>
-              <p className="text-[12px] text-ink/50 mt-0.5">홈 화면에 추가해서 빠르게 열어보세요</p>
+              <p className="text-[12px] text-ink/50 mt-0.5">홈 화면에 추가해서 빠르게 열기</p>
             </div>
             <div className="text-2xl">📲</div>
           </div>
@@ -235,20 +109,20 @@ export default function Settings() {
       </div>
 
       {/* About */}
-      <div className="px-6 mt-3">
-        <div className="card">
-          <div className="text-[11px] tracking-wider text-ink/40 font-semibold mb-2">ABOUT</div>
-          <div className="display text-xl">ClearPlate</div>
-          <p className="text-[12px] text-ink/50 mt-1 leading-relaxed">
-            매일 먹는 식사 접시(Plate)에서 해로운 영양소를 깨끗하게(Clear) 비워내자는
-            의미를 담은 위해가능영양소 추적 앱.
-          </p>
-          <div className="text-[10px] text-ink/30 mt-3">v0.3 · 2026</div>
+      <div className="px-6 mt-3 animate-fade-in-up stagger-2">
+        <div className="card !p-0 overflow-hidden">
+          <div className="px-5 pt-4 pb-2 text-[11px] tracking-wider text-ink/40 font-semibold">ABOUT</div>
+          <SettingRow icon="📖" label="앱 소개" onClick={() => setModal('about')} />
+          <SettingRow icon="🔒" label="개인정보처리방침" onClick={() => setModal('privacy')} />
+          <SettingRow icon="📜" label="이용약관" onClick={() => setModal('terms')} />
+          <SettingRow icon="👩‍💻" label="개발자" value="이채원 · Sangmyung Univ" />
+          <SettingRow icon="✨" label="버전" value="0.7" last />
         </div>
       </div>
 
       {/* Danger zone */}
-      <div className="px-6 mt-6 space-y-2">
+      <div className="px-6 mt-6 space-y-2 animate-fade-in-up stagger-3">
+        <div className="text-[11px] tracking-wider text-ink/40 font-semibold mb-1 px-1">계정 관리</div>
         <button
           onClick={handleReset}
           className="w-full bg-white rounded-2xl py-4 text-[13px] text-ink/60 border border-black/[0.06] active:scale-[0.99] transition"
@@ -274,6 +148,113 @@ export default function Settings() {
       </div>
 
       <InstallGuide open={showInstall} onClose={() => setShowInstall(false)} />
+      {modal && <InfoModal type={modal} onClose={() => setModal(null)} />}
+    </div>
+  );
+}
+
+function SettingRow({ icon, label, value, onClick, last }: { icon: string; label: string; value?: string; onClick?: () => void; last?: boolean }) {
+  const content = (
+    <div className={`px-5 py-3.5 flex items-center gap-3 ${!last ? 'border-b border-black/[0.04]' : ''}`}>
+      <span className="text-base">{icon}</span>
+      <span className="text-[13px] text-ink/80 flex-1">{label}</span>
+      {value && <span className="text-[11px] text-ink/40">{value}</span>}
+      {onClick && (
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-ink/30">
+          <path d="M9 18l6-6-6-6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )}
+    </div>
+  );
+
+  if (onClick) {
+    return <button onClick={onClick} className="w-full text-left active:bg-ink/[0.02] transition">{content}</button>;
+  }
+  return content;
+}
+
+function InfoModal({ type, onClose }: { type: 'privacy' | 'terms' | 'about'; onClose: () => void }) {
+  const content = {
+    about: {
+      title: '앱 소개',
+      emoji: '🌱',
+      body: `ClearPlate는 매일 먹는 식사 접시(Plate)에서 해로운 영양소를 깨끗하게(Clear) 비워내자는 의미를 담은 위해가능영양소 추적 앱이에요.
+
+주된 목적:
+• 나트륨, 당류, 포화지방, 트랜스지방, 콜레스테롤 등 위해가능영양소 섭취 추적
+• 과다 섭취 시 발생할 수 있는 질환에 대한 경각심 제공
+• 한국인 영양섭취기준 2020에 기반한 균형 잡힌 식단 유도
+• 식약처 식품영양성분DB를 통한 정확한 영양 정보
+
+개발 배경:
+상명대학교 컴퓨터과학과 졸업 작품으로 제작되었으며, 한국인의 평균 나트륨 섭취량이 권장량의 2배 이상이라는 사실에 주목하여 시작된 프로젝트예요.`,
+    },
+    privacy: {
+      title: '개인정보처리방침',
+      emoji: '🔒',
+      body: `1. 수집하는 개인정보
+• 이메일 주소 (계정 가입 시)
+• 성별, 닉네임, 프로필 사진 (선택)
+• 식사 기록 데이터
+
+2. 개인정보 이용 목적
+• 서비스 제공 및 사용자 식별
+• 개인 맞춤 영양 분석
+• 여러 기기 간 데이터 동기화
+
+3. 개인정보 보관 기간
+• 회원 탈퇴 시 모든 데이터 즉시 삭제
+• 로컬 데이터는 브라우저 캐시 삭제 시 함께 삭제됨
+
+4. 제3자 제공
+• 식품 정보 조회를 위해 식약처 공공데이터포털 API 이용
+• 인증 및 데이터 저장을 위해 Supabase 서비스 이용
+• 개인 식별 정보를 제3자에게 제공하지 않음
+
+5. 사용자 권리
+• 언제든지 회원 탈퇴 및 데이터 삭제 요청 가능
+• 설정 페이지에서 직접 삭제 가능
+
+본 앱은 상업적 서비스가 아닌 학생 프로젝트이며, 광고 및 마케팅에 사용하지 않아요.`,
+    },
+    terms: {
+      title: '이용약관',
+      emoji: '📜',
+      body: `1. 서비스 개요
+ClearPlate는 위해가능영양소 섭취 추적을 위한 비상업적 개인 건강 관리 도구입니다.
+
+2. 이용 제한
+• 본 앱이 제공하는 영양 정보는 참고용이며, 의학적 진단이나 치료의 대체가 될 수 없어요.
+• 특정 질환이 있는 경우 반드시 의사나 영양사와 상담하세요.
+• 임산부, 영유아, 노인의 경우 개별 영양 관리가 필요해요.
+
+3. 데이터 정확성
+• 식품 데이터는 식품의약품안전처 공공 DB를 기반으로 해요.
+• AI 음식 인식 결과는 참고용이며 정확도에 한계가 있을 수 있어요.
+• 사용자는 기록된 데이터를 스스로 검토할 책임이 있어요.
+
+4. 책임 제한
+• 본 앱의 사용으로 인한 건강상의 문제에 대해 개발자는 책임지지 않아요.
+• 서비스 중단이나 데이터 손실에 대해 보상하지 않아요.
+
+5. 약관 변경
+• 본 약관은 사전 고지 없이 변경될 수 있어요.
+
+이 앱을 즐겁게 사용해주세요! 🌿`,
+    },
+  }[type];
+
+  return (
+    <div className="fixed inset-0 bg-black/40 z-50 flex items-end justify-center animate-fade-in" onClick={onClose}>
+      <div className="w-full max-w-[440px] bg-cream rounded-t-[32px] p-6 pb-10 max-h-[85vh] overflow-y-auto animate-slide-up" onClick={(e) => e.stopPropagation()}>
+        <div className="w-12 h-1 bg-ink/10 rounded-full mx-auto mb-5" />
+        <div className="text-4xl text-center">{content.emoji}</div>
+        <h2 className="display text-2xl text-center mt-2">{content.title}</h2>
+        <div className="mt-5 rounded-2xl bg-white p-5 border border-black/[0.04] whitespace-pre-wrap text-[13px] leading-relaxed text-ink/75">
+          {content.body}
+        </div>
+        <button onClick={onClose} className="btn-primary mt-5">닫기</button>
+      </div>
     </div>
   );
 }

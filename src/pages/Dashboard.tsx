@@ -289,9 +289,9 @@ export default function Dashboard() {
           <div className="flex items-baseline justify-between mb-1">
             <div>
               <div className="text-[11px] tracking-wider text-ink/40 font-semibold">
-                최근 {trendRange}일 칼로리
+                칼로리 섭취
               </div>
-              <h3 className="display text-lg mt-0.5">{trendRange === 7 ? '주간' : '월간'} 흐름</h3>
+              <h3 className="display text-lg mt-0.5">최근 {trendRange}일 흐름</h3>
             </div>
             <div className="flex items-center gap-3">
               <div className="flex bg-ink/[0.04] rounded-full p-0.5">
@@ -354,9 +354,11 @@ export default function Dashboard() {
           <div className="text-[11px] tracking-wider text-ink/40 font-semibold">위해가능영양소</div>
           <h3 className="display text-lg mt-0.5">최근 {trendRange}일 흐름</h3>
 
-          <HazardChart data={trendData} dataKey="sodium" emoji="🧂" name="나트륨" limit={2000} unit="mg" color="#E66E5A" />
-          <HazardChart data={trendData} dataKey="sugar" emoji="🍰" name="당류" limit={50} unit="g" color="#F5C56B" />
-          <HazardChart data={trendData} dataKey="saturated" emoji="🥩" name="포화지방" limit={22} unit="g" color="#C26B5C" />
+          <p className="text-[11px] text-ink/40 mt-1">막대를 탭하면 자세한 수치를 볼 수 있어요</p>
+
+          <HazardChart data={trendData} dataKey="sodium" emoji="🧂" name="나트륨" limit={2000} unit="mg" color="#E66E5A" compact={trendRange === 30} />
+          <HazardChart data={trendData} dataKey="sugar" emoji="🍰" name="당류" limit={50} unit="g" color="#F5C56B" compact={trendRange === 30} />
+          <HazardChart data={trendData} dataKey="saturated" emoji="🥩" name="포화지방" limit={22} unit="g" color="#C26B5C" compact={trendRange === 30} />
         </div>
       </div>
 
@@ -486,49 +488,48 @@ function StatCard({ label, value, sub, color }: { label: string; value: string; 
   );
 }
 
-function HazardChart({ data, dataKey, emoji, name, limit, unit, color }: any) {
-  // 빈 데이터 처리: 모든 값이 0이면 빈 상태 표시
+function HazardChart({ data, dataKey, emoji, name, limit, unit, color, compact }: any) {
   const hasData = data.some((d: any) => d[dataKey] > 0);
-  const max = Math.max(limit * 1.2, ...data.map((d: any) => d[dataKey]));
 
   return (
-    <div className="mt-4 first:mt-3">
-      <div className="flex justify-between items-baseline mb-2">
-        <div className="flex items-center gap-1.5">
-          <span className="text-xs">{emoji}</span>
-          <span className="text-[12px] font-semibold text-ink/70">{name}</span>
+    <div className="mt-5 first:mt-4">
+      {/* 헤더: 타이틀 + 권장값 표시 (차트와 겹치지 않도록 명확히 분리) */}
+      <div className="flex justify-between items-center mb-2">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="text-sm">{emoji}</span>
+          <span className="text-[12px] font-semibold text-ink/70 truncate">{name}</span>
         </div>
-        <span className="text-[10px] text-ink/40 tabular-nums">권장 {limit.toLocaleString()}{unit} 이하</span>
+        <span className="text-[10px] text-ink/40 tabular-nums shrink-0 ml-2">
+          권장 {limit.toLocaleString()}{unit} 이하
+        </span>
       </div>
+
       {hasData ? (
-        <div className="flex items-end gap-1.5 h-14 relative">
-          {/* Reference line */}
-          <div
-            className="absolute left-0 right-0 border-t border-dashed border-coral/40 pointer-events-none z-10"
-            style={{ bottom: `${(limit / max) * 100}%` }}
-          />
-          {data.map((d: any, i: number) => {
-            const value = d[dataKey];
-            const heightPx = value === 0 ? 2 : Math.max(4, (value / max) * 56);
-            const isOver = value > limit;
-            return (
-              <div key={i} className="flex-1 flex flex-col items-center gap-1">
-                <div className="w-full flex items-end justify-center" style={{ height: '56px' }}>
-                  <div
-                    className="w-full rounded-t-md transition-all duration-500"
-                    style={{
-                      height: `${heightPx}px`,
-                      background: value === 0 ? 'rgba(0,0,0,0.05)' : isOver ? '#E66E5A' : color,
-                      opacity: value === 0 ? 0.3 : 1,
-                    }}
-                  />
-                </div>
-                <span className={`text-[9px] tabular-nums ${isOver ? 'text-coral font-semibold' : 'text-ink/40'}`}>
-                  {d.day}
-                </span>
-              </div>
-            );
-          })}
+        <div className="h-20 -mx-1">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={data} margin={{ top: 4, right: 4, left: 4, bottom: 0 }}>
+              <XAxis
+                dataKey="day"
+                axisLine={false}
+                tickLine={false}
+                tick={{ fontSize: compact ? 8 : 9, fill: '#1A1F1C66' }}
+                interval={compact ? 4 : 0}
+              />
+              <ReferenceLine y={limit} stroke="#E66E5A" strokeDasharray="3 3" strokeWidth={1} />
+              <Tooltip
+                cursor={{ fill: 'rgba(0,0,0,0.04)' }}
+                contentStyle={{ background: '#1A1F1C', border: 'none', borderRadius: 10, fontSize: 11, padding: '6px 10px' }}
+                labelStyle={{ color: '#FBF9F4', fontWeight: 600, fontSize: 10 }}
+                itemStyle={{ color: '#FBF9F4' }}
+                formatter={(v: number) => [`${v.toLocaleString()}${unit}`, name]}
+              />
+              <Bar dataKey={dataKey} radius={[4, 4, 0, 0]}>
+                {data.map((d: any, i: number) => (
+                  <Cell key={i} fill={d[dataKey] > limit ? '#E66E5A' : d[dataKey] > 0 ? color : '#1A1F1C10'} />
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
         </div>
       ) : (
         <div className="text-[11px] text-ink/30 text-center py-3">기록된 데이터가 없어요</div>
