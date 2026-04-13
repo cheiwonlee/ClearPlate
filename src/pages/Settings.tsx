@@ -1,44 +1,59 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../hooks/useAuth';
-import { useAppStore } from '../store/useAppStore';
-import { useSyncedActions } from '../hooks/useSyncedActions';
-import { useNotificationPermission, sendTestNotification } from '../hooks/useNotifications';
-import InstallGuide from '../components/InstallGuide';
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "../hooks/useAuth";
+import { useAppStore } from "../store/useAppStore";
+import { useSyncedActions } from "../hooks/useSyncedActions";
+import {
+  useNotificationPermission,
+  sendTestNotification,
+} from "../hooks/useNotifications";
+import InstallGuide from "../components/InstallGuide";
 
 export default function Settings() {
   const navigate = useNavigate();
   const { user, signOut, enabled } = useAuth();
-  const { reset, notificationsEnabled, setNotificationsEnabled } = useAppStore();
+  const { reset, notificationsEnabled, setNotificationsEnabled } =
+    useAppStore();
   const { deleteAccount } = useSyncedActions();
   const { permission, request, supported } = useNotificationPermission();
   const [showInstall, setShowInstall] = useState(false);
-  const [modal, setModal] = useState<'privacy' | 'terms' | 'about' | null>(null);
+  const [modal, setModal] = useState<"privacy" | "terms" | "about" | null>(
+    null,
+  );
 
   async function handleSignOut() {
     if (signOut) await signOut();
-    navigate('/');
+    navigate("/");
   }
 
   function handleReset() {
-    if (confirm('정말 모든 로컬 데이터를 삭제할까요?\n(클라우드 데이터는 유지돼요)')) {
+    if (
+      confirm(
+        "정말 모든 로컬 데이터를 삭제할까요?\n(클라우드 데이터는 유지돼요)",
+      )
+    ) {
       reset();
     }
   }
 
   async function handleDeleteAccount() {
-    if (!confirm('정말 회원 탈퇴할까요?\n모든 데이터가 영구적으로 삭제되며 복구할 수 없어요.')) return;
-    if (!confirm('마지막 확인이에요. 정말로 탈퇴하시겠어요?')) return;
+    if (
+      !confirm(
+        "정말 회원 탈퇴할까요?\n모든 데이터가 영구적으로 삭제되며 복구할 수 없어요.",
+      )
+    )
+      return;
+    if (!confirm("마지막 확인이에요. 정말로 탈퇴하시겠어요?")) return;
     await deleteAccount();
-    navigate('/');
+    navigate("/");
   }
 
   async function handleToggleNotifications() {
     if (!notificationsEnabled) {
-      if (permission !== 'granted') {
+      if (permission !== "granted") {
         const result = await request();
-        if (result !== 'granted') {
-          alert('브라우저 알림 권한이 거부되었어요.');
+        if (result !== "granted") {
+          alert("브라우저 알림 권한이 거부되었어요.");
           return;
         }
       }
@@ -53,12 +68,32 @@ export default function Settings() {
     <div className="pb-32 min-h-screen">
       <div className="sticky top-0 z-30 bg-cream/85 backdrop-blur-md">
         <div className="px-6 pt-12 pb-4 flex items-center gap-3">
-          <button onClick={() => navigate(-1)} className="w-10 h-10 rounded-full bg-white border border-black/[0.05] grid place-items-center shadow-sm active:scale-95 transition">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M15 18l-6-6 6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          <button
+            onClick={() => navigate(-1)}
+            className="w-10 h-10 rounded-full bg-white border border-black/[0.05] grid place-items-center shadow-sm active:scale-95 transition"
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <path
+                d="M15 18l-6-6 6-6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
           </button>
           <div>
-            <div className="text-[11px] tracking-[0.18em] text-sage-500 font-semibold">SETTINGS</div>
-            <h1 className="display text-2xl">설정<span className="text-sage-400">.</span></h1>
+            <div className="text-[11px] tracking-[0.18em] text-sage-500 font-semibold">
+              SETTINGS
+            </div>
+            <h1 className="display text-2xl">
+              설정<span className="text-sage-400">.</span>
+            </h1>
           </div>
         </div>
       </div>
@@ -67,7 +102,9 @@ export default function Settings() {
       {supported && (
         <div className="px-6 mt-4 animate-fade-in-up">
           <div className="card">
-            <div className="text-[11px] tracking-wider text-ink/40 font-semibold mb-2">NOTIFICATIONS</div>
+            <div className="text-[11px] tracking-wider text-ink/40 font-semibold mb-2">
+              NOTIFICATIONS
+            </div>
             <div className="flex items-center justify-between gap-3">
               <div className="flex-1 min-w-0">
                 <div className="display text-lg flex items-center gap-2">
@@ -79,16 +116,22 @@ export default function Settings() {
               </div>
               <button
                 onClick={handleToggleNotifications}
-                className={`w-12 h-7 rounded-full relative transition shrink-0 ${notificationsEnabled ? 'bg-sage-500' : 'bg-ink/15'}`}
+                className={`w-12 h-7 rounded-full relative transition shrink-0 ${notificationsEnabled ? "bg-sage-500" : "bg-ink/15"}`}
               >
-                <span className={`absolute top-0.5 w-6 h-6 bg-white rounded-full shadow transition-all ${notificationsEnabled ? 'left-[26px]' : 'left-0.5'}`} />
+                <span
+                  className={`absolute top-0.5 w-6 h-6 bg-white rounded-full shadow transition-all ${notificationsEnabled ? "left-[26px]" : "left-0.5"}`}
+                />
               </button>
             </div>
-            {notificationsEnabled && permission === 'granted' && (
-              <p className="text-[10px] text-sage-600 mt-2">✓ 앱이 열려 있을 때 알림이 동작해요</p>
+            {notificationsEnabled && permission === "granted" && (
+              <p className="text-[10px] text-sage-600 mt-2">
+                ✓ 앱이 열려 있을 때 알림이 동작해요
+              </p>
             )}
-            {permission === 'denied' && (
-              <p className="text-[10px] text-coral mt-2">⚠️ 브라우저 설정에서 권한 허용 필요</p>
+            {permission === "denied" && (
+              <p className="text-[10px] text-coral mt-2">
+                ⚠️ 브라우저 설정에서 권한 허용 필요
+              </p>
             )}
           </div>
         </div>
@@ -96,12 +139,19 @@ export default function Settings() {
 
       {/* Install */}
       <div className="px-6 mt-3 animate-fade-in-up stagger-1">
-        <button onClick={() => setShowInstall(true)} className="w-full card text-left active:scale-[0.99] transition">
-          <div className="text-[11px] tracking-wider text-ink/40 font-semibold mb-2">INSTALL</div>
+        <button
+          onClick={() => setShowInstall(true)}
+          className="w-full card text-left active:scale-[0.99] transition"
+        >
+          <div className="text-[11px] tracking-wider text-ink/40 font-semibold mb-2">
+            INSTALL
+          </div>
           <div className="flex items-center justify-between">
             <div className="flex-1">
               <div className="display text-lg">앱처럼 설치하기</div>
-              <p className="text-[12px] text-ink/50 mt-0.5">홈 화면에 추가해서 빠르게 열기</p>
+              <p className="text-[12px] text-ink/50 mt-0.5">
+                홈 화면에 추가해서 빠르게 열기
+              </p>
             </div>
             <div className="text-2xl">📲</div>
           </div>
@@ -111,18 +161,38 @@ export default function Settings() {
       {/* About */}
       <div className="px-6 mt-3 animate-fade-in-up stagger-2">
         <div className="card !p-0 overflow-hidden">
-          <div className="px-5 pt-4 pb-2 text-[11px] tracking-wider text-ink/40 font-semibold">ABOUT</div>
-          <SettingRow icon="📖" label="앱 소개" onClick={() => setModal('about')} />
-          <SettingRow icon="🔒" label="개인정보처리방침" onClick={() => setModal('privacy')} />
-          <SettingRow icon="📜" label="이용약관" onClick={() => setModal('terms')} />
-          <SettingRow icon="👩‍💻" label="개발자" value="이채원 · Sangmyung Univ" />
+          <div className="px-5 pt-4 pb-2 text-[11px] tracking-wider text-ink/40 font-semibold">
+            ABOUT
+          </div>
+          <SettingRow
+            icon="📖"
+            label="앱 소개"
+            onClick={() => setModal("about")}
+          />
+          <SettingRow
+            icon="🔒"
+            label="개인정보처리방침"
+            onClick={() => setModal("privacy")}
+          />
+          <SettingRow
+            icon="📜"
+            label="이용약관"
+            onClick={() => setModal("terms")}
+          />
+          <SettingRow
+            icon="👩‍💻"
+            label="개발자"
+            value="이채원 · Sangmyung Univ"
+          />
           <SettingRow icon="✨" label="버전" value="0.7" last />
         </div>
       </div>
 
       {/* Danger zone */}
       <div className="px-6 mt-6 space-y-2 animate-fade-in-up stagger-3">
-        <div className="text-[11px] tracking-wider text-ink/40 font-semibold mb-1 px-1">계정 관리</div>
+        <div className="text-[11px] tracking-wider text-ink/40 font-semibold mb-1 px-1">
+          계정 관리
+        </div>
         <button
           onClick={handleReset}
           className="w-full bg-white rounded-2xl py-4 text-[13px] text-ink/60 border border-black/[0.06] active:scale-[0.99] transition"
@@ -153,31 +223,70 @@ export default function Settings() {
   );
 }
 
-function SettingRow({ icon, label, value, onClick, last }: { icon: string; label: string; value?: string; onClick?: () => void; last?: boolean }) {
+function SettingRow({
+  icon,
+  label,
+  value,
+  onClick,
+  last,
+}: {
+  icon: string;
+  label: string;
+  value?: string;
+  onClick?: () => void;
+  last?: boolean;
+}) {
   const content = (
-    <div className={`px-5 py-3.5 flex items-center gap-3 ${!last ? 'border-b border-black/[0.04]' : ''}`}>
+    <div
+      className={`px-5 py-3.5 flex items-center gap-3 ${!last ? "border-b border-black/[0.04]" : ""}`}
+    >
       <span className="text-base">{icon}</span>
       <span className="text-[13px] text-ink/80 flex-1">{label}</span>
       {value && <span className="text-[11px] text-ink/40">{value}</span>}
       {onClick && (
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-ink/30">
-          <path d="M9 18l6-6-6-6" strokeLinecap="round" strokeLinejoin="round" />
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          className="text-ink/30"
+        >
+          <path
+            d="M9 18l6-6-6-6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
         </svg>
       )}
     </div>
   );
 
   if (onClick) {
-    return <button onClick={onClick} className="w-full text-left active:bg-ink/[0.02] transition">{content}</button>;
+    return (
+      <button
+        onClick={onClick}
+        className="w-full text-left active:bg-ink/[0.02] transition"
+      >
+        {content}
+      </button>
+    );
   }
   return content;
 }
 
-function InfoModal({ type, onClose }: { type: 'privacy' | 'terms' | 'about'; onClose: () => void }) {
+function InfoModal({
+  type,
+  onClose,
+}: {
+  type: "privacy" | "terms" | "about";
+  onClose: () => void;
+}) {
   const content = {
     about: {
-      title: '앱 소개',
-      emoji: '🌱',
+      title: "앱 소개",
+      emoji: "🌱",
       body: `ClearPlate는 매일 먹는 식사 접시(Plate)에서 해로운 영양소를 깨끗하게(Clear) 비워내자는 의미를 담은 위해가능영양소 추적 앱이에요.
 
 주된 목적:
@@ -187,11 +296,11 @@ function InfoModal({ type, onClose }: { type: 'privacy' | 'terms' | 'about'; onC
 • 식약처 식품영양성분DB를 통한 정확한 영양 정보
 
 개발 배경:
-상명대학교 컴퓨터과학과 졸업 작품으로 제작되었으며, 한국인의 평균 나트륨 섭취량이 권장량의 2배 이상이라는 사실에 주목하여 시작된 프로젝트예요.`,
+상명대학교 <식생활과 건강> 교양 수업의 일환으로 제작되었으며, 한국인의 평균 나트륨 섭취량이 권장량의 2배 이상이라는 사실에 주목하여 시작된 프로젝트예요.`,
     },
     privacy: {
-      title: '개인정보처리방침',
-      emoji: '🔒',
+      title: "개인정보처리방침",
+      emoji: "🔒",
       body: `1. 수집하는 개인정보
 • 이메일 주소 (계정 가입 시)
 • 성별, 닉네임, 프로필 사진 (선택)
@@ -218,8 +327,8 @@ function InfoModal({ type, onClose }: { type: 'privacy' | 'terms' | 'about'; onC
 본 앱은 상업적 서비스가 아닌 학생 프로젝트이며, 광고 및 마케팅에 사용하지 않아요.`,
     },
     terms: {
-      title: '이용약관',
-      emoji: '📜',
+      title: "이용약관",
+      emoji: "📜",
       body: `1. 서비스 개요
 ClearPlate는 위해가능영양소 섭취 추적을 위한 비상업적 개인 건강 관리 도구입니다.
 
@@ -245,15 +354,23 @@ ClearPlate는 위해가능영양소 섭취 추적을 위한 비상업적 개인 
   }[type];
 
   return (
-    <div className="fixed inset-0 bg-black/40 z-50 flex items-end justify-center animate-fade-in" onClick={onClose}>
-      <div className="w-full max-w-[440px] bg-cream rounded-t-[32px] p-6 pb-10 max-h-[85vh] overflow-y-auto animate-slide-up" onClick={(e) => e.stopPropagation()}>
+    <div
+      className="fixed inset-0 bg-black/40 z-50 flex items-end justify-center animate-fade-in"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-[440px] bg-cream rounded-t-[32px] p-6 pb-10 max-h-[85vh] overflow-y-auto animate-slide-up"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="w-12 h-1 bg-ink/10 rounded-full mx-auto mb-5" />
         <div className="text-4xl text-center">{content.emoji}</div>
         <h2 className="display text-2xl text-center mt-2">{content.title}</h2>
         <div className="mt-5 rounded-2xl bg-white p-5 border border-black/[0.04] whitespace-pre-wrap text-[13px] leading-relaxed text-ink/75">
           {content.body}
         </div>
-        <button onClick={onClose} className="btn-primary mt-5">닫기</button>
+        <button onClick={onClose} className="btn-primary mt-5">
+          닫기
+        </button>
       </div>
     </div>
   );
